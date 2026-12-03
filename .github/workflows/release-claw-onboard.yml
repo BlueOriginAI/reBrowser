@@ -1,0 +1,433 @@
+name: "Release: BrowserOS neo Onboarding"
+
+on:
+  push:
+    tags:
+      - "claw-onboard/v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version; allocated automatically when omitted"
+        required: false
+        type: string
+        default: ""
+      ref:
+        description: "Git ref to release; defaults to the repository default branch"
+        required: false
+        type: string
+        default: ""
+  workflow_call:
+    inputs:
+      mode:
+        description: "Build a prepared release or finalize an existing one"
+        required: false
+        type: string
+        default: "build"
+      defer_finalize:
+        description: "Leave a successful build private for a later finalize call"
+        required: false
+        type: boolean
+        default: false
+      version:
+        description: "Explicit release version; required for finalize mode"
+        required: false
+        type: string
+        default: ""
+      ref:
+        description: "Git ref to release; required for finalize mode"
+        required: false
+        type: string
+        default: ""
+    outputs:
+      version:
+        description: "Prepared onboarding version"
+        value: ${{ jobs.prepare.outputs.version }}
+      tag:
+        description: "Prepared onboarding tag"
+        value: ${{ jobs.prepare.outputs.tag }}
+      release_sha:
+        description: "Immutable source commit"
+        value: ${{ jobs.prepare.outputs.release_sha }}
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release-claw-onboard
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  prepare:
+    if: github.event_name != 'push' || github.event.deleted != true
+    concurrency:
+      group: release-component-allocation
+      cancel-in-progress: false
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      mode: ${{ steps.lifecycle.outputs.mode }}
+      version: ${{ steps.release.outputs.version }}
+      tag: ${{ steps.release.outputs.tag }}
+      release_sha: ${{ steps.release.outputs.release_sha }}
+      previous_tag: ${{ steps.release.outputs.previous_tag }}
+      reservation: ${{ steps.release.outputs.reservation }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event_name == 'push' && (github.event.repository.default_branch || 'main') || (inputs.ref || github.event.repository.default_branch || 'main') }}
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v8.3.2
+
+      - name: Validate lifecycle inputs
+        id: validate
+        env:
+          MODE: ${{ inputs.mode || 'build' }}
+          REF: ${{ inputs.ref || '' }}
+          VERSION: ${{ inputs.version || '' }}
+        run: |
+          set -euo pipefail
+          if [ "$MODE" != "build" ] && [ "$MODE" != "finalize" ]; then
+            echo "::error::mode must be build or finalize"
+            exit 1
+          fi
+          if [ "$MODE" = "finalize" ] && { [ -z "$VERSION" ] || [ -z "$REF" ]; }; then
+            echo "::error::finalize mode requires explicit version and ref inputs"
+            exit 1
+          fi
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+
+      - name: Resolve release
+        id: release
+        working-directory: packages/reBrowser
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch || 'main' }}
+          EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REF_NAME: ${{ github.ref_name }}
+          REQUESTED_VERSION: ${{ inputs.version || '' }}
+        run: |
+          set -euo pipefail
+          uv run browseros release component resolve \
+            --component claw-onboard \
+            --event-name "$EVENT_NAME" \
+            --default-branch "$DEFAULT_BRANCH" \
+            --ref-name "$REF_NAME" \
+            --requested-version "$REQUESTED_VERSION" \
+            --release-ref HEAD \
+            --resource-allocations \
+            --repo "$GITHUB_REPOSITORY" \
+            --github-output "$GITHUB_OUTPUT" \
+            --github-summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Resolve effective lifecycle mode
+        id: lifecycle
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MODE: ${{ steps.validate.outputs.mode }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          RESERVATION: ${{ steps.release.outputs.reservation }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "push" ] && [ "$RESERVATION" = "tag" ] && \
+            [ "$(gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft' 2>/dev/null || true)" = "false" ]; then
+            MODE="finalize"
+          fi
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+
+      - name: Generate release notes
+        env:
+          PREVIOUS_TAG: ${{ steps.release.outputs.previous_tag }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          RELEASE_SHA: ${{ steps.release.outputs.release_sha }}
+        run: |
+          set -euo pipefail
+          changelog="/tmp/release-changelog.md"
+          notes="/tmp/release-notes.md"
+          if [ -z "$PREVIOUS_TAG" ]; then
+            echo "Initial BrowserOS neo Onboarding release." > "$changelog"
+          else
+            git log "$PREVIOUS_TAG..$RELEASE_SHA" --pretty=format:"- %s (%h)" > "$changelog"
+            if [ ! -s "$changelog" ]; then
+              echo "No commits since $PREVIOUS_TAG." > "$changelog"
+            fi
+          fi
+          node packages/reBrowser-agent/scripts/release/cap-release-changelog.mjs \
+            --input "$changelog" \
+            --output "$notes" \
+            --max-entries 15 \
+            --previous-tag "$PREVIOUS_TAG" \
+            --release-tag "$RELEASE_TAG"
+
+      - name: Reserve private draft
+        if: ${{ steps.lifecycle.outputs.mode == 'build' && steps.release.outputs.reservation != 'tag' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          title="BrowserOS neo Onboarding - v$VERSION"
+          release_sha="${{ steps.release.outputs.release_sha }}"
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            release="$(gh release view "$RELEASE_TAG" --json isDraft,targetCommitish,assets)"
+            is_draft="$(jq -r '.isDraft' <<< "$release")"
+            target="$(jq -r '.targetCommitish' <<< "$release")"
+            if [ "$is_draft" != "true" ] || [ "$target" != "$release_sha" ]; then
+              echo "::error::$RELEASE_TAG is not a reusable draft for $release_sha"
+              exit 1
+            fi
+            gh release edit "$RELEASE_TAG" --title "$title" --notes-file /tmp/release-notes.md
+          else
+            gh release create "$RELEASE_TAG" --draft --target "$release_sha" --title "$title" --notes-file /tmp/release-notes.md
+          fi
+
+  build-publish:
+    needs: prepare
+    if: needs.prepare.outputs.mode == 'build'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+      RELEASE_SHA: ${{ needs.prepare.outputs.release_sha }}
+      NODE_ENV: production
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.prepare.outputs.release_sha }}
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v8.3.2
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: packages/reBrowser-agent/package.json
+
+      - name: Install browseros-agent dependencies
+        working-directory: packages/reBrowser-agent
+        run: bun ci
+
+      - name: Stamp onboarding artifact version
+        working-directory: packages/reBrowser
+        run: uv run browseros release component stamp --component claw-onboard --version "$VERSION"
+
+      - name: Build onboarding resources
+        working-directory: packages/reBrowser-agent
+        run: bun scripts/build/claw-onboard.ts
+
+      - name: Attach onboarding zip to GitHub release
+        working-directory: packages/reBrowser-agent
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          asset="dist/prod/claw-onboard/browseros-claw-onboard-resources.zip"
+          test -f "$asset"
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --verify-tag --draft --generate-notes --title "BrowserOS neo Onboarding - v$VERSION"
+          fi
+          gh release upload "$RELEASE_TAG" "$asset" --clobber
+
+  finalize:
+    needs:
+      - prepare
+      - build-publish
+    if: ${{ always() && needs.prepare.result == 'success' && (needs.prepare.outputs.mode == 'finalize' || (needs.prepare.outputs.mode == 'build' && inputs.defer_finalize != true && needs.build-publish.result == 'success')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ALIAS_TAG: feed-resources-claw-onboard
+      RELEASE_SHA: ${{ needs.prepare.outputs.release_sha }}
+      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+      RESERVATION: ${{ needs.prepare.outputs.reservation }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.prepare.outputs.release_sha }}
+
+      - name: Verify prepared release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          release="$(gh release view "$RELEASE_TAG" --json isDraft,targetCommitish,assets)"
+          asset_count="$(jq '[.assets[] | select(.name == "browseros-claw-onboard-resources.zip")] | length' <<< "$release")"
+          if [ "$asset_count" -ne 1 ]; then
+            echo "::error::Expected onboarding draft asset, found $asset_count"
+            exit 1
+          fi
+          if [ "$RESERVATION" != "tag" ]; then
+            is_draft="$(jq -r '.isDraft' <<< "$release")"
+            target="$(jq -r '.targetCommitish' <<< "$release")"
+            if [ "$is_draft" != "true" ] || [ "$target" != "$RELEASE_SHA" ]; then
+              echo "::error::$RELEASE_TAG is not the prepared draft for $RELEASE_SHA"
+              exit 1
+            fi
+          fi
+          artifact_dir="$RUNNER_TEMP/component-assets"
+          mkdir -p "$artifact_dir"
+          gh release download "$RELEASE_TAG" \
+            --pattern "browseros-claw-onboard-resources.zip" \
+            --dir "$artifact_dir"
+          python3 scripts/ci/component_manifest.py \
+            --component claw-onboard \
+            --version "$VERSION" \
+            --release-sha "$RELEASE_SHA" \
+            --assets-dir "$artifact_dir" \
+            --output "$artifact_dir/component-manifest.json"
+
+      - name: Create annotated release tag
+        run: |
+          set -euo pipefail
+          git fetch origin --tags --prune
+          if git rev-parse --verify --quiet "refs/tags/$RELEASE_TAG" >/dev/null; then
+            if [ "$(git cat-file -t "refs/tags/$RELEASE_TAG")" != "tag" ] || [ "$(git rev-list -n 1 "$RELEASE_TAG")" != "$RELEASE_SHA" ]; then
+              echo "::error::$RELEASE_TAG is not the expected annotated source tag"
+              exit 1
+            fi
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$RELEASE_TAG" -m "BrowserOS neo Onboarding - v$VERSION" "$RELEASE_SHA"
+            git push origin "refs/tags/$RELEASE_TAG"
+          fi
+
+      - name: Publish live component resources
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          artifact_dir="$RUNNER_TEMP/component-assets"
+          manifest="$artifact_dir/component-manifest.json"
+          gh release upload "$RELEASE_TAG" "$manifest" --clobber
+
+          alias_dir="$RUNNER_TEMP/alias-assets"
+          mkdir -p "$alias_dir"
+          if gh release view "$ALIAS_TAG" >/dev/null 2>&1; then
+            gh release download "$ALIAS_TAG" \
+              --pattern component-manifest.json --dir "$alias_dir" || true
+          fi
+          if [ -f "$alias_dir/component-manifest.json" ]; then
+            current="$(jq -r '.version' "$alias_dir/component-manifest.json")"
+            if [ "$current" = "$VERSION" ]; then
+              if [ "$(jq -r '.release_sha' "$alias_dir/component-manifest.json")" != "$RELEASE_SHA" ]; then
+                echo "::error::$ALIAS_TAG already binds $VERSION to a different source"
+                exit 1
+              fi
+              echo "$ALIAS_TAG already points at $VERSION"
+              exit 0
+            fi
+            newest="$(printf '%s\n%s\n' "$VERSION" "$current" | sort -V | tail -n 1)"
+            if [ "$newest" != "$VERSION" ]; then
+              echo "$ALIAS_TAG is already newer at $current; leaving it unchanged"
+              exit 0
+            fi
+          fi
+
+          if ! gh release view "$ALIAS_TAG" >/dev/null 2>&1; then
+            gh release create "$ALIAS_TAG" \
+              --target "$RELEASE_SHA" \
+              --title "BrowserClaw onboarding resources feed" \
+              --notes "Managed by the reBrowser release pipeline." \
+              --latest=false
+          fi
+          assets=("$artifact_dir"/*.zip "$manifest")
+          gh release upload "$ALIAS_TAG" "${assets[@]}" --clobber
+
+      - name: Publish private draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ "$(gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft')" = "true" ]; then
+            gh release edit "$RELEASE_TAG" --draft=false --latest=false
+          fi
+
+      - name: Summarize onboarding resource keys
+        run: |
+          {
+            echo "### BrowserOS neo Onboarding resource publish"
+            echo
+            echo "- Version: \`$VERSION\`"
+            echo "- GitHub release: \`$RELEASE_TAG\`"
+            echo "- Latest: \`https://github.com/${{ github.repository }}/releases/download/feed-resources-claw-onboard/browseros-claw-onboard-resources.zip\`"
+            echo "- Versioned: \`https://github.com/${{ github.repository }}/releases/download/claw-onboard/v${VERSION}/browseros-claw-onboard-resources.zip\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  reflect-version:
+    needs:
+      - prepare
+      - finalize
+    if: ${{ needs.finalize.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.repository.default_branch || 'main' }}
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v8.3.2
+
+      - name: Reflect onboarding version on main via PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch || 'main' }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          package_json="packages/reBrowser-agent/apps/claw-onboard/package.json"
+          lock="packages/reBrowser-agent/bun.lock"
+          branch="chore-bump-claw-onboard-v${VERSION}"
+
+          git fetch origin "$DEFAULT_BRANCH" --no-tags
+          git checkout -B "$DEFAULT_BRANCH" "origin/$DEFAULT_BRANCH"
+          uv run --directory packages/reBrowser browseros release component stamp \
+            --component claw-onboard \
+            --version "$VERSION"
+
+          if git diff --quiet -- "$package_json" "$lock"; then
+            echo "claw-onboard is already at $VERSION"
+            exit 0
+          fi
+
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
+            pr_url="$(gh pr list --state open --head "$branch" --json url --jq '.[0].url // ""')"
+            if [ -z "$pr_url" ]; then
+              pr_url="$(gh pr create \
+                --title "chore: bump claw onboarding version to ${VERSION}" \
+                --body "Reflects the published claw-onboard/v${VERSION} onboarding resources." \
+                --base "$DEFAULT_BRANCH" \
+                --head "$branch")"
+            fi
+            head_sha="$(gh pr view "$pr_url" --json headRefOid --jq '.headRefOid')"
+            packages/reBrowser-agent/scripts/release/merge-release-pr.sh "$pr_url" "$head_sha"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add "$package_json" "$lock"
+          git commit -m "chore: bump claw onboarding version to ${VERSION}"
+          head_sha="$(git rev-parse HEAD)"
+          git push origin "$branch"
+          pr_url="$(gh pr create \
+            --title "chore: bump claw onboarding version to ${VERSION}" \
+            --body "Reflects the published claw-onboard/v${VERSION} onboarding resources." \
+            --base "$DEFAULT_BRANCH" \
+            --head "$branch")"
+          packages/reBrowser-agent/scripts/release/merge-release-pr.sh "$pr_url" "$head_sha"

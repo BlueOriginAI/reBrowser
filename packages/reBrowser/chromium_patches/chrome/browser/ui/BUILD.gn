@@ -1,0 +1,34 @@
+diff --git a/chrome/browser/ui/BUILD.gn b/chrome/browser/ui/BUILD.gn
+--- a/chrome/browser/ui/BUILD.gn
++++ b/chrome/browser/ui/BUILD.gn
+@@ -8,6 +8,7 @@
+ import("//build/config/ozone.gni")
+ import("//build/config/ui.gni")
+ import("//chrome/browser/buildflags.gni")
++import("//chrome/browser/sparkle_buildflags.gni")
+ import("//chrome/common/features.gni")
+ import("//components/captive_portal/core/features.gni")
+ import("//components/compose/features.gni")
+@@ -492,6 +493,9 @@
+     "//chrome/browser/bookmarks",
+     "//chrome/browser/bookmarks:impl",
+     "//chrome/browser/breadcrumbs",
++    "//chrome/browser/browseros/account",
++    "//chrome/browser/browseros/sync",
++    "//chrome/browser/browseros/onboarding",
+     "//chrome/browser/commerce",
+     "//chrome/browser/complex_tasks",
+     "//chrome/browser/component_updater",
+@@ -1476,6 +1480,12 @@
+       "webui/settings/appearance_handler.h",
+       "webui/settings/browser_lifetime_handler.cc",
+       "webui/settings/browser_lifetime_handler.h",
++      "webui/settings/browseros_metrics_handler.cc",
++      "webui/settings/browseros_metrics_handler.h",
++      "webui/settings/remocode_account_handler.cc",
++      "webui/settings/remocode_account_handler.h",
++      "webui/settings/remocode_sync_handler.cc",
++      "webui/settings/remocode_sync_handler.h",
+       "webui/settings/captions_handler.cc",
+       "webui/settings/captions_handler.h",
+       "webui/settings/custom_home_pages_table_model.cc",

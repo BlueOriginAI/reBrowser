@@ -1,0 +1,761 @@
+name: "Release: BrowserClaw Server"
+
+on:
+  push:
+    tags:
+      - "claw-server/v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version; allocated automatically when omitted"
+        required: false
+        type: string
+        default: ""
+      ref:
+        description: "Git ref to release; defaults to the repository default branch"
+        required: false
+        type: string
+        default: ""
+      publish_ota:
+        description: "Publish the live alpha-channel BrowserClaw server OTA release after finalization"
+        required: false
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      mode:
+        description: "Build a prepared release or finalize an existing one"
+        required: false
+        type: string
+        default: "build"
+      defer_finalize:
+        description: "Leave a successful build private for a later finalize call"
+        required: false
+        type: boolean
+        default: false
+      state_owner:
+        description: "Tracked release-state owner: component or suite"
+        required: false
+        type: string
+        default: "component"
+      version:
+        description: "Explicit release version; required for finalize mode"
+        required: false
+        type: string
+        default: ""
+      ref:
+        description: "Git ref to release; required for finalize mode"
+        required: false
+        type: string
+        default: ""
+      publish_ota:
+        description: "Publish the live alpha-channel BrowserClaw server OTA release after finalization"
+        required: false
+        type: boolean
+        default: false
+    outputs:
+      version:
+        description: "Prepared BrowserClaw server version"
+        value: ${{ jobs.prepare.outputs.version }}
+      tag:
+        description: "Prepared BrowserClaw server tag"
+        value: ${{ jobs.prepare.outputs.tag }}
+      release_sha:
+        description: "Immutable source commit"
+        value: ${{ jobs.prepare.outputs.release_sha }}
+    secrets:
+      CLAW_POSTHOG_KEY:
+        required: true
+      CLAW_SENTRY_DSN:
+        required: false
+      SPARKLE_PRIVATE_KEY:
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  # The legacy key keeps in-flight revisions of the renamed workflow serialized.
+  group: release-claw-server-rust
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  prepare:
+    if: github.event_name != 'push' || github.event.deleted != true
+    concurrency:
+      group: release-component-allocation
+      cancel-in-progress: false
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      mode: ${{ steps.lifecycle.outputs.mode }}
+      version: ${{ steps.release.outputs.version }}
+      tag: ${{ steps.release.outputs.tag }}
+      release_sha: ${{ steps.release.outputs.release_sha }}
+      previous_tag: ${{ steps.release.outputs.previous_tag }}
+      reservation: ${{ steps.release.outputs.reservation }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event_name == 'push' && (github.event.repository.default_branch || 'main') || (inputs.ref || github.event.repository.default_branch || 'main') }}
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v8.3.2
+
+      - name: Validate lifecycle inputs
+        id: validate
+        env:
+          MODE: ${{ inputs.mode || 'build' }}
+          REF: ${{ inputs.ref || '' }}
+          STATE_OWNER: ${{ inputs.state_owner || 'component' }}
+          VERSION: ${{ inputs.version || '' }}
+        run: |
+          set -euo pipefail
+          if [ "$MODE" != "build" ] && [ "$MODE" != "finalize" ]; then
+            echo "::error::mode must be build or finalize"
+            exit 1
+          fi
+          case "$STATE_OWNER" in
+            component|suite) ;;
+            *)
+              echo "::error::state_owner must be component or suite"
+              exit 1
+              ;;
+          esac
+          if [ "$MODE" = "finalize" ] && { [ -z "$VERSION" ] || [ -z "$REF" ]; }; then
+            echo "::error::finalize mode requires explicit version and ref inputs"
+            exit 1
+          fi
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+
+      - name: Resolve release
+        id: release
+        working-directory: packages/reBrowser
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch || 'main' }}
+          EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REF_NAME: ${{ github.ref_name }}
+          REQUESTED_VERSION: ${{ inputs.version || '' }}
+        run: |
+          set -euo pipefail
+          uv run browseros release component resolve \
+            --component claw-server-rust \
+            --event-name "$EVENT_NAME" \
+            --default-branch "$DEFAULT_BRANCH" \
+            --ref-name "$REF_NAME" \
+            --requested-version "$REQUESTED_VERSION" \
+            --release-ref HEAD \
+            --resource-allocations \
+            --repo "$GITHUB_REPOSITORY" \
+            --github-output "$GITHUB_OUTPUT" \
+            --github-summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Resolve effective lifecycle mode
+        id: lifecycle
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MODE: ${{ steps.validate.outputs.mode }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          RESERVATION: ${{ steps.release.outputs.reservation }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "push" ] && [ "$RESERVATION" = "tag" ] && \
+            [ "$(gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft' 2>/dev/null || true)" = "false" ]; then
+            MODE="finalize"
+          fi
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+
+      - name: Generate release notes
+        env:
+          PREVIOUS_TAG: ${{ steps.release.outputs.previous_tag }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          RELEASE_SHA: ${{ steps.release.outputs.release_sha }}
+        run: |
+          set -euo pipefail
+          CHANGELOG_FILE="/tmp/release-changelog.md"
+          NOTES_FILE="/tmp/release-notes.md"
+
+          if [ -z "$PREVIOUS_TAG" ]; then
+            echo "Initial BrowserClaw Server release." > "$CHANGELOG_FILE"
+          else
+            git log "$PREVIOUS_TAG..$RELEASE_SHA" --pretty=format:"- %s (%h)" > "$CHANGELOG_FILE"
+            if [ ! -s "$CHANGELOG_FILE" ]; then
+              echo "No commits since $PREVIOUS_TAG." > "$CHANGELOG_FILE"
+            fi
+          fi
+
+          node packages/reBrowser-agent/scripts/release/cap-release-changelog.mjs \
+            --input "$CHANGELOG_FILE" \
+            --output "$NOTES_FILE" \
+            --max-entries 15 \
+            --previous-tag "$PREVIOUS_TAG" \
+            --release-tag "$RELEASE_TAG"
+
+      - name: Reserve private draft
+        if: ${{ steps.lifecycle.outputs.mode == 'build' && steps.release.outputs.reservation != 'tag' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          TITLE="BrowserClaw Server - v$VERSION"
+          RELEASE_SHA="${{ steps.release.outputs.release_sha }}"
+
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            release="$(gh release view "$RELEASE_TAG" --json isDraft,targetCommitish,assets)"
+            is_draft="$(jq -r '.isDraft' <<< "$release")"
+            target="$(jq -r '.targetCommitish' <<< "$release")"
+            if [ "$is_draft" != "true" ] || [ "$target" != "$RELEASE_SHA" ]; then
+              echo "::error::$RELEASE_TAG is not a reusable draft for $RELEASE_SHA"
+              exit 1
+            fi
+            gh release edit "$RELEASE_TAG" \
+              --title "$TITLE" \
+              --notes-file /tmp/release-notes.md
+          else
+            gh release create "$RELEASE_TAG" \
+              --draft \
+              --target "$RELEASE_SHA" \
+              --title "$TITLE" \
+              --notes-file /tmp/release-notes.md
+          fi
+
+  cargo-test:
+    needs: prepare
+    if: needs.prepare.outputs.mode == 'build'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.prepare.outputs.release_sha }}
+
+      - name: Setup Rust
+        run: |
+          set -euo pipefail
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+          cargo --version
+
+      - name: Run server workspace tests
+        working-directory: packages/reBrowser-agent
+        run: cargo test --workspace --locked
+
+  harness-integrations-test:
+    needs: prepare
+    if: needs.prepare.outputs.mode == 'build'
+    name: Harness integrations / ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-14
+          - runner: windows-latest
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.prepare.outputs.release_sha }}
+
+      - name: Setup Rust
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+          cargo --version
+
+      - name: Test native harness filesystem reconciliation
+        shell: bash
+        working-directory: packages/reBrowser-agent
+        run: cargo test --locked -p harness-integrations
+
+  build:
+    needs:
+      - prepare
+      - cargo-test
+      - harness-integrations-test
+    if: needs.prepare.outputs.mode == 'build'
+    name: Build / ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: darwin-arm64
+            rust_target: aarch64-apple-darwin
+            runner: macos-14
+            binary_ext: ""
+          - target: darwin-x64
+            rust_target: x86_64-apple-darwin
+            runner: macos-14
+            binary_ext: ""
+          - target: linux-arm64
+            rust_target: aarch64-unknown-linux-gnu
+            runner: ubuntu-24.04-arm
+            binary_ext: ""
+          - target: linux-x64
+            rust_target: x86_64-unknown-linux-gnu
+            runner: ubuntu-latest
+            binary_ext: ""
+          - target: windows-x64
+            rust_target: x86_64-pc-windows-msvc
+            runner: windows-latest
+            binary_ext: ".exe"
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      BROWSEROS_TARGET: ${{ matrix.target }}
+      RUST_TARGET: ${{ matrix.rust_target }}
+      BINARY_EXT: ${{ matrix.binary_ext }}
+      RELEASE_SHA: ${{ needs.prepare.outputs.release_sha }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.prepare.outputs.release_sha }}
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v8.3.2
+
+      - name: Setup Rust
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add "$RUST_TARGET"
+          rustc --version
+          cargo --version
+
+      - name: Stamp release version
+        shell: bash
+        working-directory: packages/reBrowser
+        run: uv run browseros release component stamp --component claw-server-rust --version "$VERSION"
+
+      - name: Build BrowserClaw server
+        shell: bash
+        working-directory: packages/reBrowser-agent
+        env:
+          CLAW_POSTHOG_KEY: ${{ secrets.CLAW_POSTHOG_KEY }}
+          # Optional. Without it the server writes its redacted run-failure reports to a
+          # local log file instead of sending them, so a build without it still ships.
+          CLAW_SENTRY_DSN: ${{ secrets.CLAW_SENTRY_DSN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CLAW_POSTHOG_KEY" ]; then
+            echo "::error::CLAW_POSTHOG_KEY is required"
+            exit 1
+          fi
+          if [ -z "${CLAW_SENTRY_DSN:-}" ]; then
+            echo "::warning::CLAW_SENTRY_DSN is not set; run failures will not reach Sentry"
+          fi
+          cargo build --release --locked --target "$RUST_TARGET" \
+            -p claw-server-rust \
+            --bin browseros-claw-server-rs
+          python <<'PY'
+          import os
+          from pathlib import Path
+
+          binary_name = f"browseros-claw-server-rs{os.environ['BINARY_EXT']}"
+          binary_path = Path("target") / os.environ["RUST_TARGET"] / "release" / binary_name
+          project_key = os.environ["CLAW_POSTHOG_KEY"].encode()
+          if project_key not in binary_path.read_bytes():
+              raise SystemExit("Compiled BrowserClaw server does not contain CLAW_POSTHOG_KEY")
+          PY
+
+      - name: Verify stamped binary version
+        shell: bash
+        working-directory: packages/reBrowser-agent
+        run: |
+          set -euo pipefail
+          BINARY_PATH="target/$RUST_TARGET/release/browseros-claw-server-rs$BINARY_EXT"
+          ACTUAL_VERSION="$("$BINARY_PATH" --version)"
+          if [ "$ACTUAL_VERSION" != "$VERSION" ]; then
+            echo "::error::Expected $VERSION from $BINARY_PATH, got: $ACTUAL_VERSION" >&2
+            exit 1
+          fi
+
+      - name: Package artifact zip
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          python <<'PY'
+          import hashlib
+          import json
+          import os
+          import shutil
+          import stat
+          import zipfile
+          from pathlib import Path
+
+          repo = Path(os.environ["GITHUB_WORKSPACE"])
+          agent = repo / "packages/reBrowser-agent"
+          version = os.environ["VERSION"]
+          target = os.environ["BROWSEROS_TARGET"]
+          rust_target = os.environ["RUST_TARGET"]
+          binary_ext = os.environ["BINARY_EXT"]
+          binary_name = f"browseros-claw-server-rs{binary_ext}"
+          runtime_binary_name = f"browseros-claw-server{binary_ext}"
+          binary_path = agent / "target" / rust_target / "release" / binary_name
+          if not binary_path.is_file():
+              raise SystemExit(f"Missing compiled binary: {binary_path}")
+          source_skill = agent / "resources/skills/browserclaw/SKILL.md"
+          if not source_skill.is_file():
+              raise SystemExit(f"Missing BrowserOS skill: {source_skill}")
+
+          dist_root = agent / "dist/prod/claw-server-rust"
+          stage_root = dist_root / target
+          if stage_root.exists():
+              shutil.rmtree(stage_root)
+          staged_binary = stage_root / "resources/bin" / runtime_binary_name
+          staged_binary.parent.mkdir(parents=True, exist_ok=True)
+          shutil.copy2(binary_path, staged_binary)
+          if binary_ext != ".exe":
+              staged_binary.chmod(0o755)
+          staged_skill = stage_root / "resources/skills/browserclaw/SKILL.md"
+          staged_skill.parent.mkdir(parents=True, exist_ok=True)
+          shutil.copy2(source_skill, staged_skill)
+
+          files = sorted(
+              path
+              for path in stage_root.rglob("*")
+              if path.is_file() and path.name != "artifact-metadata.json"
+          )
+          metadata = {
+              "component": "claw-server-rust/prod-resources",
+              "version": version,
+              "target": target,
+              "releaseSha": os.environ["RELEASE_SHA"],
+              "files": [
+                  {
+                      "path": path.relative_to(stage_root).as_posix(),
+                      "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                      "size": path.stat().st_size,
+                  }
+                  for path in files
+              ],
+          }
+          metadata_path = stage_root / "artifact-metadata.json"
+          metadata_path.write_text(json.dumps(metadata, indent=2) + "\n")
+
+          zip_path = dist_root / f"browseros-claw-server-rust-resources-{target}.zip"
+          zip_path.unlink(missing_ok=True)
+          with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as archive:
+              for path in [metadata_path, *files]:
+                  relative = path.relative_to(stage_root).as_posix()
+                  info = zipfile.ZipInfo(relative)
+                  info.compress_type = zipfile.ZIP_DEFLATED
+                  info.external_attr = (stat.S_IMODE(path.stat().st_mode) & 0o777) << 16
+                  with path.open("rb") as source:
+                      archive.writestr(info, source.read())
+
+          output = Path(os.environ["GITHUB_OUTPUT"])
+          with output.open("a") as handle:
+              print(f"zip_path={zip_path}", file=handle)
+          print(zip_path)
+          PY
+
+      - name: Validate artifact zip
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv run --project packages/reBrowser python <<'PY'
+          import os
+          import tempfile
+          from pathlib import Path
+
+          from bos_build.steps.storage.download import extract_artifact_zip
+
+          zip_path = Path(os.environ["ZIP_PATH"])
+          target = os.environ["BROWSEROS_TARGET"]
+          binary_ext = os.environ["BINARY_EXT"]
+          expected = sorted([
+              f"resources/bin/browseros-claw-server{binary_ext}",
+              "resources/skills/browserclaw/SKILL.md",
+          ])
+          with tempfile.TemporaryDirectory() as tmp:
+              destination = Path(tmp) / target
+              extracted = extract_artifact_zip(zip_path, destination)
+              extracted_rel = sorted(
+                  path.relative_to(destination).as_posix() for path in extracted
+              )
+              if extracted_rel != expected:
+                  raise SystemExit(
+                      f"Expected extracted files {expected}, got {extracted_rel}"
+                  )
+          PY
+        env:
+          ZIP_PATH: ${{ steps.package.outputs.zip_path }}
+
+      - name: Upload target zip artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: claw-server-rust-${{ matrix.target }}
+          path: ${{ steps.package.outputs.zip_path }}
+          if-no-files-found: error
+
+  publish-versioned:
+    needs:
+      - prepare
+      - build
+    if: needs.prepare.outputs.mode == 'build'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RELEASE_SHA: ${{ needs.prepare.outputs.release_sha }}
+      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: claw-server-rust-*
+          path: dist/claw-server-rust
+          merge-multiple: true
+
+      - name: Attach zips to private draft
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mapfile -t assets < <(find dist/claw-server-rust -maxdepth 1 -name 'browseros-claw-server-rust-resources-*.zip' | sort)
+          if [ "${#assets[@]}" -ne 5 ]; then
+            echo "::error::Expected 5 BrowserClaw server resource zips, found ${#assets[@]}"
+            exit 1
+          fi
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" \
+              --draft \
+              --target "$RELEASE_SHA" \
+              --generate-notes \
+              --title "BrowserClaw Server - v$VERSION"
+          fi
+          gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
+
+  finalize:
+    needs:
+      - prepare
+      - publish-versioned
+    if: ${{ always() && needs.prepare.result == 'success' && (needs.prepare.outputs.mode == 'finalize' || (needs.prepare.outputs.mode == 'build' && inputs.defer_finalize != true && needs.publish-versioned.result == 'success')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ALIAS_TAG: feed-resources-claw-server-rust
+      RELEASE_SHA: ${{ needs.prepare.outputs.release_sha }}
+      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+      RESERVATION: ${{ needs.prepare.outputs.reservation }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.prepare.outputs.release_sha }}
+
+      - name: Verify prepared release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          release="$(gh release view "$RELEASE_TAG" --json isDraft,targetCommitish,assets)"
+          asset_count="$(jq '[.assets[] | select(.name | test("^browseros-claw-server-rust-resources-(darwin-arm64|darwin-x64|linux-arm64|linux-x64|windows-x64)\\.zip$"))] | length' <<< "$release")"
+          if [ "$asset_count" -ne 5 ]; then
+            echo "::error::Expected 5 draft assets, found $asset_count"
+            exit 1
+          fi
+          if [ "$RESERVATION" != "tag" ]; then
+            is_draft="$(jq -r '.isDraft' <<< "$release")"
+            target="$(jq -r '.targetCommitish' <<< "$release")"
+            if [ "$is_draft" != "true" ] || [ "$target" != "$RELEASE_SHA" ]; then
+              echo "::error::$RELEASE_TAG is not the prepared draft for $RELEASE_SHA"
+              exit 1
+            fi
+          fi
+          artifact_dir="$RUNNER_TEMP/component-assets"
+          mkdir -p "$artifact_dir"
+          targets=(darwin-arm64 darwin-x64 linux-arm64 linux-x64 windows-x64)
+          for target in "${targets[@]}"; do
+            gh release download "$RELEASE_TAG" \
+              --pattern "browseros-claw-server-rust-resources-${target}.zip" \
+              --dir "$artifact_dir"
+          done
+          python3 scripts/ci/component_manifest.py \
+            --component claw-server-rust \
+            --version "$VERSION" \
+            --release-sha "$RELEASE_SHA" \
+            --assets-dir "$artifact_dir" \
+            --output "$artifact_dir/component-manifest.json"
+
+      - name: Create annotated release tag
+        run: |
+          set -euo pipefail
+          git fetch origin --tags --prune
+          if git rev-parse --verify --quiet "refs/tags/$RELEASE_TAG" >/dev/null; then
+            if [ "$(git cat-file -t "refs/tags/$RELEASE_TAG")" != "tag" ] || [ "$(git rev-list -n 1 "$RELEASE_TAG")" != "$RELEASE_SHA" ]; then
+              echo "::error::$RELEASE_TAG is not the expected annotated source tag"
+              exit 1
+            fi
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$RELEASE_TAG" -m "BrowserClaw Server - v$VERSION" "$RELEASE_SHA"
+            git push origin "refs/tags/$RELEASE_TAG"
+          fi
+
+      - name: Publish live component resources
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          artifact_dir="$RUNNER_TEMP/component-assets"
+          manifest="$artifact_dir/component-manifest.json"
+          gh release upload "$RELEASE_TAG" "$manifest" --clobber
+
+          alias_dir="$RUNNER_TEMP/alias-assets"
+          mkdir -p "$alias_dir"
+          if gh release view "$ALIAS_TAG" >/dev/null 2>&1; then
+            gh release download "$ALIAS_TAG" \
+              --pattern component-manifest.json --dir "$alias_dir" || true
+          fi
+          if [ -f "$alias_dir/component-manifest.json" ]; then
+            current="$(jq -r '.version' "$alias_dir/component-manifest.json")"
+            if [ "$current" = "$VERSION" ]; then
+              if [ "$(jq -r '.release_sha' "$alias_dir/component-manifest.json")" != "$RELEASE_SHA" ]; then
+                echo "::error::$ALIAS_TAG already binds $VERSION to a different source"
+                exit 1
+              fi
+              echo "$ALIAS_TAG already points at $VERSION"
+              exit 0
+            fi
+            newest="$(printf '%s\n%s\n' "$VERSION" "$current" | sort -V | tail -n 1)"
+            if [ "$newest" != "$VERSION" ]; then
+              echo "$ALIAS_TAG is already newer at $current; leaving it unchanged"
+              exit 0
+            fi
+          fi
+
+          if ! gh release view "$ALIAS_TAG" >/dev/null 2>&1; then
+            gh release create "$ALIAS_TAG" \
+              --target "$RELEASE_SHA" \
+              --title "BrowserClaw server resources feed" \
+              --notes "Managed by the reBrowser release pipeline." \
+              --latest=false
+          fi
+          assets=("$artifact_dir"/*.zip "$manifest")
+          gh release upload "$ALIAS_TAG" "${assets[@]}" --clobber
+
+      - name: Publish private draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ "$(gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft')" = "true" ]; then
+            gh release edit "$RELEASE_TAG" --draft=false --latest=false
+          fi
+
+  publish-ota:
+    needs:
+      - prepare
+      - finalize
+    if: ${{ needs.finalize.result == 'success' && github.event_name != 'push' && inputs.publish_ota == true }}
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/publish-server-ota.yml
+    with:
+      product: browserclaw
+      version: ${{ needs.prepare.outputs.version }}
+      release_sha: ${{ needs.prepare.outputs.release_sha }}
+      snapshot_path: updates/server/appcast-claw-server.alpha.xml
+    secrets: inherit
+
+  reflect-version:
+    needs:
+      - prepare
+      - finalize
+      - publish-ota
+    if: ${{ always() && inputs.state_owner != 'suite' && needs.finalize.result == 'success' && (needs.publish-ota.result == 'success' || needs.publish-ota.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.repository.default_branch || 'main' }}
+
+      - uses: astral-sh/setup-uv@v8.3.2
+
+      - name: Reflect Claw server version on main via PR
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch || 'main' }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          cargo_toml="packages/reBrowser-agent/apps/claw-server-rust/Cargo.toml"
+          lock="packages/reBrowser-agent/Cargo.lock"
+          branch="chore-bump-claw-server-rust-v${VERSION}"
+
+          git fetch origin "$DEFAULT_BRANCH" --no-tags
+          git checkout -B "$DEFAULT_BRANCH" "origin/$DEFAULT_BRANCH"
+
+          current="$(python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["package"]["version"])' "$cargo_toml")"
+          if [ "$current" != "$VERSION" ]; then
+            newest="$(printf '%s\n%s\n' "$current" "$VERSION" | sort -V | tail -n 1)"
+            if [ "$newest" = "$current" ]; then
+              echo "Claw server source is already newer than released version $VERSION"
+              exit 0
+            fi
+          fi
+          uv run --directory packages/reBrowser browseros release component stamp \
+            --component claw-server-rust \
+            --version "$VERSION"
+          if git diff --quiet -- "$cargo_toml" "$lock"; then exit 0; fi
+
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
+            pr_url="$(gh pr list --state open --head "$branch" --json url --jq '.[0].url // ""')"
+            if [ -z "$pr_url" ]; then
+              pr_url="$(gh pr create \
+                --title "chore: bump Claw server version to ${VERSION}" \
+                --body "Reflects the published claw-server/v${VERSION} resources." \
+                --base "$DEFAULT_BRANCH" \
+                --head "$branch")"
+            fi
+            head_sha="$(gh pr view "$pr_url" --json headRefOid --jq '.headRefOid')"
+            packages/reBrowser-agent/scripts/release/merge-release-pr.sh "$pr_url" "$head_sha"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add "$cargo_toml" "$lock"
+          git commit -m "chore: bump Claw server version to ${VERSION}"
+          head_sha="$(git rev-parse HEAD)"
+          git push origin "$branch"
+          pr_url="$(gh pr create \
+            --title "chore: bump Claw server version to ${VERSION}" \
+            --body "Reflects the published claw-server/v${VERSION} resources." \
+            --base "$DEFAULT_BRANCH" \
+            --head "$branch")"
+          packages/reBrowser-agent/scripts/release/merge-release-pr.sh "$pr_url" "$head_sha"
