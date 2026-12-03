@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Website
+    url: https://rebrowser.remocode.cc/
+    about: Learn more about reBrowser and download the latest release
+  - name: GitHub Discussions
+    url: https://github.com/BlueOriginAI/reBrowser/discussions
+    about: Ask questions and share ideas with the community

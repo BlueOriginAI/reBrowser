@@ -1,0 +1,73 @@
+{
+  "resources": [
+    {
+      "name": "Bun - macOS ARM64",
+      "source": {
+        "type": "url",
+        "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.2/bun-darwin-aarch64.zip",
+        "member": "bun-darwin-aarch64/bun"
+      },
+      "destination": "resources/bin/third_party/bun",
+      "os": ["macos"],
+      "arch": ["arm64"],
+      "executable": true
+    },
+    {
+      "name": "Bun - macOS x64",
+      "source": {
+        "type": "url",
+        "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.2/bun-darwin-x64.zip",
+        "member": "bun-darwin-x64/bun"
+      },
+      "destination": "resources/bin/third_party/bun",
+      "os": ["macos"],
+      "arch": ["x64"],
+      "executable": true
+    },
+    {
+      "name": "Bun - Linux ARM64",
+      "source": {
+        "type": "url",
+        "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.2/bun-linux-aarch64.zip",
+        "member": "bun-linux-aarch64/bun"
+      },
+      "destination": "resources/bin/third_party/bun",
+      "os": ["linux"],
+      "arch": ["arm64"],
+      "executable": true
+    },
+    {
+      "name": "Bun - Linux x64 baseline",
+      "source": {
+        "type": "url",
+        "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.2/bun-linux-x64-baseline.zip",
+        "member": "bun-linux-x64-baseline/bun"
+      },
+      "destination": "resources/bin/third_party/bun",
+      "os": ["linux"],
+      "arch": ["x64"],
+      "executable": true
+    },
+    {
+      "name": "Bun - Windows x64 baseline",
+      "source": {
+        "type": "url",
+        "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.2/bun-windows-x64-baseline.zip",
+        "member": "bun-windows-x64-baseline/bun.exe"
+      },
+      "destination": "resources/bin/third_party/bun.exe",
+      "os": ["windows"],
+      "arch": ["x64"],
+      "executable": true
+    },
+    {
+      "name": "Drizzle migrations",
+      "source": {
+        "type": "local",
+        "path": "apps/server/src/lib/db/migrations"
+      },
+      "destination": "resources/db/migrations",
+      "recursive": true
+    }
+  ]
+}

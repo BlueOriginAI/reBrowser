@@ -1,0 +1,36 @@
+name = "rebrowser-control"
+main = "src/index.js"
+compatibility_date = "2026-03-01"
+account_id = "60c774f1ba467bb1fd5f2c644595e872"
+workers_dev = true
+routes = [
+  { pattern = "control.rebrowser.remocode.cc", custom_domain = true },
+  { pattern = "relay.rebrowser.remocode.cc", custom_domain = true },
+  { pattern = "reroute.remocode.cc/v1/rebrowser/*", zone_name = "remocode.cc" },
+]
+
+[[services]]
+binding = "ACCOUNT_CONTROL"
+service = "remocode-account-control-plane"
+
+[[services]]
+binding = "SHARED_HOSTS"
+service = "remocoderelay-api-prod-seechh2wtexpnir6"
+
+[[durable_objects.bindings]]
+name = "ACCOUNT_HUB"
+class_name = "BrowserAccountHub"
+
+[[durable_objects.bindings]]
+name = "SKILL_CATALOG"
+class_name = "SkillCatalog"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["BrowserAccountHub", "SkillCatalog"]
+
+[vars]
+RELAY_PUBLIC_WS_URL = "wss://control.rebrowser.remocode.cc/v1/tunnel"
+REBROWSER_ACCOUNT_ME_URL = "https://account.remocode.cc/account/api/desktop/me"
+REBROWSER_ACCOUNT_VERIFY_URL = "https://account.remocode.cc/account/api/desktop/sync/status"
+SHARED_HOSTS_URL = "https://connect.remocode.cc/v2/shared-hosts"
