@@ -7,31 +7,30 @@
     <language>en</language>
 
     <item>
-      <title>reBrowser 0.1.10</title>
+      <title>reBrowser 0.1.11</title>
       <description sparkle:format="plain-text">适用于 Apple Silicon Mac。打开 DMG，将 reBrowser 拖入「应用程序」。
 
-- 修复登录态在瞬时网络抖动、代理切换或 Mac 休眠唤醒后永久掉线的问题：客户端 `AccountService` 增加指数退避自动重试（`5s → 15s → 30s → 60s → 180s → 300s`），并监听网络恢复与系统唤醒自动续期。
-- 修复 Keychain 瞬时不可用重试复用旧 encryptor 的问题；`kRefresh` 增加 DNS 解析安全重试。
-- 优化头像菜单与设置页账户卡片：存在可恢复凭证时 `error` 状态优先提供「重试」而非强迫重新走完整 OAuth 登录。
+- 统一跨设备浏览器远程连接文案为 **reBrowserCloud**（覆盖浏览器设置页与 Cockpit 新标签页扩展 `0.2.42`），与独立产品 reRoute 明确区分。
+- 修复登录态在瞬时网络抖动、代理切换或 Mac 休眠唤醒后永久掉线的问题：客户端 `AccountService` 增加指数退避自动重试（`5s → 15s → 30s → 60s → 180s → 300s`），并监听网络恢复与系统唤醒自动续期；存在可恢复凭证时 `error` 状态优先提供「重试」而非强迫重新登录。
 - 配合服务端 `account-api` 修复：瞬时故障不再误吊销原 refresh token，V1 grant 升级为 90 天滑动续期。
 
 构建与验证信息：
-- 版本：`0.1.10`（Chromium `151.0.8163.137` / Rust 后端 `0.0.63` / 内置扩展 `0.2.41`）
+- 版本：`0.1.11`（Chromium `151.0.8163.137` / Rust 后端 `0.0.63` / 内置扩展 `0.2.42`）
 - 架构：`macOS arm64`
-- 源码提交：`44854cd2264222ce680c79df3737bda9d2fd4016`
+- 源码提交：`0be73badfd5cbde09842c00c9b5b27575097970c`
 - 签名团队：`Developer ID Application: Cailai Lin (F2VPRQXFH4)`
-- App 公证：`07e3d781-95e3-46a5-92da-2936e3729f50`（Accepted &amp; Stapled）
-- DMG 公证：`fc29b13c-bf3b-4c09-8f08-df26ef842b28`（Accepted &amp; Stapled）
-- DMG SHA256：`5d0e5b9e213eccc9138eb42e7bf8c7e32fcb579a3ee680f044d1d8145e37d24e`
+- App 公证：`67bd62ab-f059-48f5-9c28-26af916a42a9`（Accepted &amp; Stapled）
+- DMG 公证：`c7fb1aba-ef6b-4df6-95ab-31c7770a545b`（Accepted &amp; Stapled）
+- DMG SHA256：`e39b8abd55669be5a6e4eef7a231769302a40beade51b19703e0f5eedab457e8`
 - 完整校验值与来源清单见 `SHA256SUMS` 与 `SOURCE.json`。</description>
-      <sparkle:version>10000.0.1.10.0</sparkle:version>
-      <sparkle:shortVersionString>0.1.10</sparkle:shortVersionString>
-      <pubDate>Sat, 05 Dec 2026 12:31:10 +0000</pubDate>
+      <sparkle:version>10000.0.1.11.0</sparkle:version>
+      <sparkle:shortVersionString>0.1.11</sparkle:shortVersionString>
+      <pubDate>Sat, 05 Dec 2026 13:12:21 +0000</pubDate>
       <link>https://rebrowser.remocode.cc/</link>
       <enclosure
-        url="https://github.com/BlueOriginAI/reBrowser/releases/download/v0.1.10/reBrowser-0.1.10-macos-arm64.dmg"
-        sparkle:edSignature="VviD1L6DE+VJyfPNaloGcENkj1qqKIZ3XTgm7HRw8Rdm+ezy6f9xJqEUwpccFa/LfvoYuUvdPP4lQq+q2otIAA=="
-        length="217963053"
+        url="https://github.com/BlueOriginAI/reBrowser/releases/download/v0.1.11/reBrowser-0.1.11-macos-arm64.dmg"
+        sparkle:edSignature="Ns3/zBNC2zuAl5C5CT2qmCnjlzHeg8TRjE95ePnpfVS4cN37gKVXE5JEumCSHtKwBoG4/6IZIOUiMXzCPn5XDw=="
+        length="217962082"
         type="application/octet-stream" />
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
     </item>
