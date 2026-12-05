@@ -7,30 +7,29 @@
     <language>en</language>
 
     <item>
-      <title>reBrowser 0.1.11</title>
+      <title>reBrowser 0.1.12</title>
       <description sparkle:format="plain-text">适用于 Apple Silicon Mac。打开 DMG，将 reBrowser 拖入「应用程序」。
 
-- 统一跨设备浏览器远程连接文案为 **reBrowserCloud**（覆盖浏览器设置页与 Cockpit 新标签页扩展 `0.2.42`），与独立产品 reRoute 明确区分。
-- 修复登录态在瞬时网络抖动、代理切换或 Mac 休眠唤醒后永久掉线的问题：客户端 `AccountService` 增加指数退避自动重试（`5s → 15s → 30s → 60s → 180s → 300s`），并监听网络恢复与系统唤醒自动续期；存在可恢复凭证时 `error` 状态优先提供「重试」而非强迫重新登录。
-- 配合服务端 `account-api` 修复：瞬时故障不再误吊销原 refresh token，V1 grant 升级为 90 天滑动续期。
+- **桌面登录体验升级（Desktop V2 自动授权）**：点击「登录」直连第一方 `https://remocode.cc/authorize/`；若浏览器内已登录 Remocode 账号，自动完成授权回调并关闭标签页（免去二次手动点击同意）；若尚未登录，当场登录后即自动返回完成登录。同时保留旧版 V1 refresh token 兼容刷新，升级不掉线。
+- **品牌文案细节修正**：将浏览器设置页与 Cockpit 内置扩展（`0.2.43`）中的 `reBrowserCloud` 统一修正为带空格的 **reBrowser Cloud**。
 
 构建与验证信息：
-- 版本：`0.1.11`（Chromium `151.0.8163.137` / Rust 后端 `0.0.63` / 内置扩展 `0.2.42`）
+- 版本：`0.1.12`（Chromium `151.0.8163.137` / Rust 后端 `0.0.63` / 内置扩展 `0.2.43`）
 - 架构：`macOS arm64`
-- 源码提交：`0be73badfd5cbde09842c00c9b5b27575097970c`
+- 源码提交：`3c163807a635fdce39699cd1654532d126cea7f8`
 - 签名团队：`Developer ID Application: Cailai Lin (F2VPRQXFH4)`
-- App 公证：`67bd62ab-f059-48f5-9c28-26af916a42a9`（Accepted &amp; Stapled）
-- DMG 公证：`c7fb1aba-ef6b-4df6-95ab-31c7770a545b`（Accepted &amp; Stapled）
-- DMG SHA256：`e39b8abd55669be5a6e4eef7a231769302a40beade51b19703e0f5eedab457e8`
+- App 公证：`32210aa8-d893-4c64-9e64-6529bac856ce`（Accepted &amp; Stapled）
+- DMG 公证：`4c63df80-a9cd-4f87-aa5c-67a115a4ef5c`（Accepted &amp; Stapled）
+- DMG SHA256：`9b049b7bb7d6557c54ca79e96c7093dc58c2f6d6116145cc5928dc4d5af9f333`
 - 完整校验值与来源清单见 `SHA256SUMS` 与 `SOURCE.json`。</description>
-      <sparkle:version>10000.0.1.11.0</sparkle:version>
-      <sparkle:shortVersionString>0.1.11</sparkle:shortVersionString>
-      <pubDate>Sat, 05 Dec 2026 13:12:21 +0000</pubDate>
+      <sparkle:version>10000.0.1.12.0</sparkle:version>
+      <sparkle:shortVersionString>0.1.12</sparkle:shortVersionString>
+      <pubDate>Sat, 05 Dec 2026 13:58:39 +0000</pubDate>
       <link>https://rebrowser.remocode.cc/</link>
       <enclosure
-        url="https://github.com/BlueOriginAI/reBrowser/releases/download/v0.1.11/reBrowser-0.1.11-macos-arm64.dmg"
-        sparkle:edSignature="Ns3/zBNC2zuAl5C5CT2qmCnjlzHeg8TRjE95ePnpfVS4cN37gKVXE5JEumCSHtKwBoG4/6IZIOUiMXzCPn5XDw=="
-        length="217962082"
+        url="https://github.com/BlueOriginAI/reBrowser/releases/download/v0.1.12/reBrowser-0.1.12-macos-arm64.dmg"
+        sparkle:edSignature="9eoRo1mM7nDUHbGK1YstvfAW44g6nUZ8IIzIN0K8UYyfsw30s+4WCFNbA5x/r+gUXFzDm8BPMkoZwsPZWh83CA=="
+        length="218016220"
         type="application/octet-stream" />
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
     </item>
