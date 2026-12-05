@@ -124,7 +124,7 @@ diff --git a/chrome/browser/ui/webui/settings/settings_localized_strings_provide
        {"syncSettingsSavedToast", IDS_SETTINGS_SYNC_SETTINGS_SAVED_TOAST_LABEL},
        {"manageGoogleAccount", IDS_SETTINGS_MANAGE_GOOGLE_ACCOUNT},
        {"syncAndNonPersonalizedServices",
-@@ -2295,6 +2388,52 @@
+@@ -2295,6 +2388,57 @@
         IDS_SETTINGS_SYNC_DISCONNECT_DELETE_PROFILE_WARNING_WITHOUT_COUNTS},
    };
    html_source->AddLocalizedStrings(kLocalizedStrings);
@@ -145,9 +145,9 @@ diff --git a/chrome/browser/ui/webui/settings/settings_localized_strings_provide
 +      {"remocodeOverviewFreePlan", "Free plan", "免费版"},
 +      {"remocodeOverviewExpires", "Valid until", "有效期至"},
 +      {"remocodeOverviewActive", "Your subscription is active", "订阅已生效"},
-+      {"remocodeOverviewUpgradeHint", "Unlock cross-device browser Reroute across your machines.", "升级 Pro 解锁同账号跨设备浏览器远程路由（Reroute）。"},
-+      {"remocodeOverviewRerouteTitle", "Cross-device browser Reroute", "跨设备浏览器远程路由 (Reroute)"},
-+      {"remocodeOverviewRerouteDescription", "Route local MCP tool calls to your signed-in reBrowser on another computer via Go Relay.", "通过加密中继将随身电脑上的 Agent 操作无缝路由到家里或公司主机的已登录 reBrowser。"},
++      {"remocodeOverviewUpgradeHint", "Unlock reBrowserCloud across your machines.", "升级 Pro 解锁同账号跨设备浏览器远程路由（reBrowserCloud）。"},
++      {"remocodeOverviewRerouteTitle", "Cross-device browser (reBrowserCloud)", "跨设备浏览器远程路由 (reBrowserCloud)"},
++      {"remocodeOverviewRerouteDescription", "Route local MCP tool calls to your signed-in reBrowser on another computer via encrypted relay.", "通过加密中继将随身电脑上的 Agent 操作无缝路由到家里或公司主机的已登录 reBrowser。"},
 +      {"remocodeOverviewSkillsTitle", "Verified Skills & Site Helpers", "官方精选 Skills 与站点 Helpers"},
 +      {"remocodeOverviewSkillsDescription", "One-click install curated automation skills in the New Tab Skills page.", "登录后可在新建标签页 Skills 市场一键安装高频站点自动化技能。"},
 +      {"remocodeOverviewLoginFree", "Sign-in free", "登录免费用"},

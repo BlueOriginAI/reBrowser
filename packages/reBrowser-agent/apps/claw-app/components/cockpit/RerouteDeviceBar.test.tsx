@@ -72,7 +72,7 @@ function renderBar(): string {
 describe('RerouteDeviceBar', () => {
   it('renders online peer devices and Pro upgrade hint for free accounts', () => {
     const html = renderBar()
-    expect(html).toContain('Cross-Device Execution (reBrowser Reroute)')
+    expect(html).toContain('Cross-Device Execution (reBrowserCloud)')
     expect(html).toContain('Home Mac Studio')
     expect(html).toContain('14ms')
     expect(html).toContain('Upgrade to reBrowser Pro')
