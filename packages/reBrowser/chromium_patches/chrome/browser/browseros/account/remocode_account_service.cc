@@ -3,12 +3,13 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..62652c618cd7147fdb55c9ea1be52d76e764de8d
 --- /dev/null
 +++ b/chrome/browser/browseros/account/remocode_account_service.cc
-@@ -0,0 +1,673 @@
+@@ -0,0 +1,674 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license.
 +#include "chrome/browser/browseros/account/remocode_account_service.h"
 +
 +#include <algorithm>
++#include <array>
 +#include "base/base64.h"
 +#include "base/containers/span.h"
 +#include "base/check.h"
@@ -249,9 +250,9 @@ index 0000000000000000000000000000000000000000..62652c618cd7147fdb55c9ea1be52d76
 +      message_ != "storageUnavailable") {
 +    return;
 +  }
-+  static constexpr int kBackoffSeconds[] = {5, 15, 30, 60, 180, 300};
++  static constexpr std::array<int, 6> kBackoffSeconds = {5, 15, 30, 60, 180, 300};
 +  const size_t index = std::min<size_t>(
-+      retry_attempt_, std::size(kBackoffSeconds) - 1);
++      retry_attempt_, kBackoffSeconds.size() - 1);
 +  ++retry_attempt_;
 +  retry_timer_.Start(FROM_HERE, base::Seconds(kBackoffSeconds[index]), this,
 +                     &AccountService::Retry);
