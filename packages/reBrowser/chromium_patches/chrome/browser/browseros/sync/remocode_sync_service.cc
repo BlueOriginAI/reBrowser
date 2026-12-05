@@ -1,9 +1,8 @@
 diff --git a/chrome/browser/browseros/sync/remocode_sync_service.cc b/chrome/browser/browseros/sync/remocode_sync_service.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..5df5e27f2db2db56876e703add8eecdcca7930c7
 --- /dev/null
 +++ b/chrome/browser/browseros/sync/remocode_sync_service.cc
-@@ -0,0 +1,1092 @@
+@@ -0,0 +1,1109 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license.
 +#include "chrome/browser/browseros/sync/remocode_sync_service.h"
@@ -100,6 +99,8 @@ index 0000000000000000000000000000000000000000..5df5e27f2db2db56876e703add8eecdc
 +  last_status_request_ = base::TimeTicks();
 +  entitlement_timer_.Stop();
 +  vip_expires_at_ = base::Time();
++  retry_delay_seconds_ = 30;
++  retryable_failure_ = false;
 +  ClearRelayTicket();
 +  purchase_available_ = false;
 +  management_available_ = false;
@@ -317,13 +318,16 @@ index 0000000000000000000000000000000000000000..5df5e27f2db2db56876e703add8eecdc
 +  }
 +  // Identity changes must cancel the previous generation even while busy.
 +  const auto* owner = local_state_.FindString("owner");
-+  if (!owner || *owner != account_->installation_id_) {
++  const bool owner_changed = !owner || *owner != account_->installation_id_;
++  if (owner_changed) {
 +    Invalidate();
 +    ResetEntitlement();
 +    entitlement_ = "loading";
 +    registration_.clear();
 +  }
-+  if (!busy_) Refresh();
++  const bool entitlement_resolved =
++      entitlement_ == "active" || entitlement_ == "free";
++  if (!busy_ && (owner_changed || !entitlement_resolved)) Refresh();
 +}
 +bool RemocodeSyncService::EnsureOwner() {
 +  if (!SignedIn() || account_->installation_id_.empty()) return false;
@@ -369,7 +373,9 @@ index 0000000000000000000000000000000000000000..5df5e27f2db2db56876e703add8eecdc
 +  if (!SignedIn()) { entitlement_ = "signedOut"; Notify(); return; }
 +  if (!EnsureOwner()) return;
 +  const auto now = base::TimeTicks::Now();
-+  if (!force && !last_status_request_.is_null() &&
++  const bool entitlement_resolved =
++      entitlement_ == "active" || entitlement_ == "free";
++  if (!force && entitlement_resolved && !last_status_request_.is_null() &&
 +      now - last_status_request_ < base::Seconds(30)) return;
 +  last_status_request_ = now;
 +  busy_ = true;
@@ -387,6 +393,8 @@ index 0000000000000000000000000000000000000000..5df5e27f2db2db56876e703add8eecdc
 +    Fail(); return;
 +  }
 +  if (!AcceptStatus(data)) { Fail(); return; }
++  retry_delay_seconds_ = 30;
++  retryable_failure_ = false;
 +  RecordError(data);
 +  RefreshRelayTicket();
 +  busy_ = false;
@@ -585,6 +593,8 @@ index 0000000000000000000000000000000000000000..5df5e27f2db2db56876e703add8eecdc
 +    Fail(); return;
 +  }
 +  if (!AcceptStatus(data)) { Fail(); return; }
++  retry_delay_seconds_ = 30;
++  retryable_failure_ = false;
 +  RecordError(data);
 +  RefreshRelayTicket();
 +  if (deletion_status_ == "pending") {
@@ -1041,13 +1051,19 @@ index 0000000000000000000000000000000000000000..5df5e27f2db2db56876e703add8eecdc
 +  if (error_code_ == "RECENT_AUTHENTICATION_REQUIRED") operation = "reauthRequired";
 +  operation_ = deletion_status_ == "pending" ? "deletePending" : std::move(operation);
 +  Notify();
++  const bool needs_entitlement_retry =
++      entitlement_ != "active" && entitlement_ != "free";
 +  if (deletion_status_ == "pending" && SignedIn()) {
 +    timer_.Start(FROM_HERE, base::Seconds(30), this, &RemocodeSyncService::Refresh);
-+  } else if (operation_ != "conflict" && SignedIn() && AnyEnabled() && retryable_failure_) {
-+    // Keep durable upload intent while offline. Retry at 30, 60, 120, 240,
-+    // then 300 seconds; successful sync resets the delay.
-+    timer_.Start(FROM_HERE, base::Seconds(retry_delay_seconds_), this, &RemocodeSyncService::Refresh);
-+    retry_delay_seconds_ = std::min(300, retry_delay_seconds_ * 2);
++  } else if (operation_ != "conflict" && SignedIn() && retryable_failure_ &&
++             (AnyEnabled() || needs_entitlement_retry)) {
++    // Keep durable upload intent while offline, and retry transient initial
++    // entitlement reads even when all sync streams are still off.
++    const bool fast_entitlement_start =
++        needs_entitlement_retry && !AnyEnabled() && retry_delay_seconds_ == 30;
++    const int delay = fast_entitlement_start ? 5 : retry_delay_seconds_;
++    timer_.Start(FROM_HERE, base::Seconds(delay), this, &RemocodeSyncService::Refresh);
++    retry_delay_seconds_ = std::min(300, delay * 2);
 +  }
 +}
 +std::string RemocodeSyncService::PrepareCloudDeletion() {

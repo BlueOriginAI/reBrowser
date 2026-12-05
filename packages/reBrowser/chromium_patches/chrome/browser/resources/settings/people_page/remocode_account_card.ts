@@ -2,7 +2,7 @@ diff --git a/chrome/browser/resources/settings/people_page/remocode_account_card
 new file mode 100644
 --- /dev/null
 +++ b/chrome/browser/resources/settings/people_page/remocode_account_card.ts
-@@ -0,0 +1,620 @@
+@@ -0,0 +1,631 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -125,11 +125,19 @@ new file mode 100644
 +  private connectionVersion_: number = 0;
 +  private actionTimer_: number|undefined;
 +  private lastAutomaticRefresh_: number = 0;
++  private readonly onActivate_ = () => {
++    if (document.visibilityState === 'visible' &&
++        this.account_.state === 'signedIn') {
++      void this.refreshSubscription();
++    }
++  };
 +
 +  override connectedCallback() {
 +    super.connectedCallback();
 +    ++this.connectionVersion_;
 +    this.cloudTogglePending_ = false;
++    window.addEventListener('focus', this.onActivate_);
++    document.addEventListener('visibilitychange', this.onActivate_);
 +    this.addWebUiListener(
 +        'remocode-account-changed', (account: RemocodeAccountState) => {
 +          ++this.stateVersion_;
@@ -143,6 +151,8 @@ new file mode 100644
 +  }
 +
 +  override disconnectedCallback() {
++    window.removeEventListener('focus', this.onActivate_);
++    document.removeEventListener('visibilitychange', this.onActivate_);
 +    super.disconnectedCallback();
 +    ++this.connectionVersion_;
 +    ++this.subscriptionRequest_;
@@ -206,7 +216,7 @@ new file mode 100644
 +      this.commandError_ = false;
 +      this.subscriptionActionPending_ = false;
 +      this.cloudTogglePending_ = false;
-+      if (account.state === 'signedIn') void this.readSubscription_();
++      if (account.state === 'signedIn') void this.readSubscription_(false, true);
 +    }
 +  }
 +
@@ -406,6 +416,7 @@ new file mode 100644
 +  }
 +
 +  refreshSubscription(): Promise<void> {
++    if (this.account_.state !== 'signedIn') return Promise.resolve();
 +    const now = Date.now();
 +    if (now - this.lastAutomaticRefresh_ < 1000) return Promise.resolve();
 +    this.lastAutomaticRefresh_ = now;

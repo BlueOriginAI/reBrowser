@@ -2,7 +2,7 @@ diff --git a/chrome/browser/browseros/account/remocode_account_service.cc b/chro
 new file mode 100644
 --- /dev/null
 +++ b/chrome/browser/browseros/account/remocode_account_service.cc
-@@ -0,0 +1,656 @@
+@@ -0,0 +1,661 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license.
 +#include "chrome/browser/browseros/account/remocode_account_service.h"
@@ -634,6 +634,11 @@ new file mode 100644
 +  sync_loader_ = network::SimpleURLLoader::Create(std::move(request), traffic);
 +  sync_loader_->SetAllowHttpErrorResults(true);
 +  sync_loader_->SetTimeoutDuration(base::Seconds(30));
++  if (pending.endpoint == SyncEndpoint::kStatus) {
++    sync_loader_->SetRetryOptions(
++        1, network::SimpleURLLoader::RETRY_ON_NETWORK_CHANGE |
++               network::SimpleURLLoader::RETRY_ON_NAME_NOT_RESOLVED);
++  }
 +  if (pending.endpoint != SyncEndpoint::kStatus) {
 +    sync_loader_->AttachStringForUpload(*base::WriteJson(pending.body), "application/json");
 +  }
