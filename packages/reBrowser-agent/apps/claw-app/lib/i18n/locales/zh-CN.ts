@@ -225,12 +225,12 @@ export const zhCN: Catalog = {
   'skills.catalog.proPrompt':
     '请在浏览器设置（chrome://settings/people）升级 reBrowser Pro 以安装 Pro 专享商业技能。',
   'skills.catalog.installFailed': '安装技能失败，请重试。',
-  'reroute.title': '跨设备浏览器路由 (reBrowserCloud)',
+  'reroute.title': '跨设备浏览器路由 (reBrowser Cloud)',
   'reroute.localTarget': '本机执行（默认）',
   'reroute.remoteTarget': '正在路由至 {{device}}',
   'reroute.allowIncoming': '允许同账号下的其他电脑远程调用本机浏览器',
   'reroute.signInHint':
-    '在浏览器设置登录 Remocode 账号后，即可看到你的其他电脑并开启 reBrowserCloud。',
+    '在浏览器设置登录 Remocode 账号后，即可看到你的其他电脑并开启 reBrowser Cloud。',
   'reroute.proHint':
     '登录即可看到其他在线电脑；升级 reBrowser Pro 后可零配置将本机 MCP 操作路由到家里或公司主机执行。',
   'reroute.offline': '中继未连接',
@@ -246,7 +246,7 @@ export const zhCN: Catalog = {
   'proHub.ctaManage': '管理 Pro 账号',
   'proHub.ctaUpgrade': '升级 reBrowser Pro',
   'proHub.ctaSignIn': '登录解锁权益',
-  'proHub.rerouteTitle': 'reBrowserCloud（跨设备浏览器）',
+  'proHub.rerouteTitle': 'reBrowser Cloud（跨设备浏览器）',
   'proHub.rerouteDesc':
     '双端登录同一账号即可透明路由 MCP 调用到远端主力电脑执行。',
   'proHub.reroutePoint1': '本地 Agent 零改配置，一键切换执行电脑',

@@ -229,13 +229,13 @@ export const en: Catalog = {
   'skills.catalog.proPrompt':
     'Upgrade to reBrowser Pro in Browser Settings (chrome://settings/people) to unlock Pro-exclusive workflows.',
   'skills.catalog.installFailed': 'Could not install this skill.',
-  'reroute.title': 'Cross-Device Execution (reBrowserCloud)',
+  'reroute.title': 'Cross-Device Execution (reBrowser Cloud)',
   'reroute.localTarget': 'This machine (Local)',
   'reroute.remoteTarget': 'Routing to {{device}}',
   'reroute.allowIncoming':
     'Allow other signed-in devices to route to this browser',
   'reroute.signInHint':
-    'Sign in to your Remocode account in Settings to view your other computers and enable reBrowserCloud.',
+    'Sign in to your Remocode account in Settings to view your other computers and enable reBrowser Cloud.',
   'reroute.proHint':
     'Your other devices appear here once signed in. Upgrade to reBrowser Pro to route local MCP calls to a remote computer.',
   'reroute.offline': 'Relay offline',
@@ -251,7 +251,7 @@ export const en: Catalog = {
   'proHub.ctaManage': 'Manage Pro Account',
   'proHub.ctaUpgrade': 'Upgrade to reBrowser Pro',
   'proHub.ctaSignIn': 'Sign in to unlock',
-  'proHub.rerouteTitle': 'reBrowserCloud',
+  'proHub.rerouteTitle': 'reBrowser Cloud',
   'proHub.rerouteDesc':
     'Sign in on two computers to forward MCP browser automation transparently.',
   'proHub.reroutePoint1': 'Zero MCP config changes on your travel laptop',

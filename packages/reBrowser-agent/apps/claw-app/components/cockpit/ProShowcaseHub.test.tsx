@@ -104,7 +104,7 @@ function renderHub(locale: 'en' | 'zh-CN' = 'en'): string {
 describe('ProShowcaseHub', () => {
   it('renders both Pro pillars with Skills stacked above Remote Control and sign-in CTA when signed out', () => {
     const html = renderHub('en')
-    expect(html).toContain('reBrowserCloud')
+    expect(html).toContain('reBrowser Cloud')
     expect(html).toContain('Verified &amp; Pro Skills Packs')
     expect(html).toContain('Multi-Platform Content Matrix Publisher')
     expect(html).toContain('Sign in to unlock')
@@ -113,7 +113,7 @@ describe('ProShowcaseHub', () => {
     expect(skillsIdx).toBeGreaterThan(-1)
     expect(rerouteIdx).toBeGreaterThan(skillsIdx)
     expect(html.indexOf('Verified &amp; Pro Skills Packs')).toBeLessThan(
-      html.indexOf('reBrowserCloud'),
+      html.indexOf('reBrowser Cloud'),
     )
   })
 
