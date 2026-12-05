@@ -2,7 +2,7 @@ diff --git a/chrome/browser/browseros/account/remocode_account_service.h b/chrom
 new file mode 100644
 --- /dev/null
 +++ b/chrome/browser/browseros/account/remocode_account_service.h
-@@ -0,0 +1,132 @@
+@@ -0,0 +1,152 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license.
 +#ifndef CHROME_BROWSER_BROWSEROS_ACCOUNT_REMOCODE_ACCOUNT_SERVICE_H_
@@ -14,6 +14,7 @@ new file mode 100644
 +#include "base/callback_list.h"
 +#include "base/memory/raw_ptr.h"
 +#include "base/memory/weak_ptr.h"
++#include "base/power_monitor/power_observer.h"
 +#include "base/threading/sequence_bound.h"
 +#include "base/time/time.h"
 +#include "base/timer/timer.h"
@@ -21,6 +22,7 @@ new file mode 100644
 +#include "chrome/browser/browseros/account/remocode_callback_server.h"
 +#include "components/keyed_service/core/keyed_service.h"
 +#include "components/os_crypt/async/common/encryptor.h"
++#include "services/network/public/cpp/network_connection_tracker.h"
 +#include "services/network/public/cpp/shared_url_loader_factory.h"
 +#include "ui/gfx/image/image_skia.h"
 +
@@ -32,7 +34,10 @@ new file mode 100644
 +namespace remocode {
 +// UI-sequence, one instance per regular profile, never shared with OTR.
 +// Only GetState() may cross the WebUI boundary; it contains no credentials.
-+class AccountService : public KeyedService {
++class AccountService
++    : public KeyedService,
++      public base::PowerSuspendObserver,
++      public network::NetworkConnectionTracker::NetworkConnectionObserver {
 + public:
 +  AccountService(Profile* profile,
 +                 scoped_refptr<network::SharedURLLoaderFactory> url_loader_factory,
@@ -49,6 +54,12 @@ new file mode 100644
 +  void CancelWaitingForCallback();
 +  void Logout();
 +  void Retry();
++
++  // base::PowerSuspendObserver:
++  void OnResume() override;
++  // network::NetworkConnectionTracker::NetworkConnectionObserver:
++  void OnConnectionChanged(
++      net::NetworkChangeNotifier::ConnectionType type) override;
 +
 + private:
 +  friend class AccountServiceTest;
@@ -96,6 +107,10 @@ new file mode 100644
 +  void ClearCredentials();
 +  void StopOperations();
 +  void Fail(std::string message, bool reauth = false);
++  bool HasRecoverableCredentials() const;
++  void ScheduleAutoRetry();
++  void MaybeRecoverOrRefresh();
++  void RemoveSystemObservers();
 +  void Notify();
 +  void FetchAvatar();
 +  void ClearAvatar();
@@ -104,6 +119,8 @@ new file mode 100644
 +
 +  const raw_ptr<Profile> profile_;
 +  const scoped_refptr<network::SharedURLLoaderFactory> url_loader_factory_;
++  raw_ptr<os_crypt_async::OSCryptAsync> os_crypt_;
++  raw_ptr<network::NetworkConnectionTracker> network_tracker_ = nullptr;
 +  scoped_refptr<os_crypt_async::Encryptor> encryptor_;
 +  base::RepeatingClosureList observers_;
 +  std::unique_ptr<network::SimpleURLLoader> loader_;
@@ -111,7 +128,10 @@ new file mode 100644
 +  base::SequenceBound<CallbackServer> callback_server_;
 +  base::OneShotTimer authorization_timer_;
 +  base::OneShotTimer refresh_timer_;
++  base::OneShotTimer retry_timer_;
 +  uint64_t generation_ = 0;
++  int retry_attempt_ = 0;
++  bool observing_power_ = false;
 +  bool initializing_ = true;
 +  bool shutdown_ = false;
 +  bool logout_pending_ = false;

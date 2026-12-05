@@ -2,7 +2,7 @@ diff --git a/chrome/browser/resources/settings/people_page/remocode_account_brow
 new file mode 100644
 --- /dev/null
 +++ b/chrome/browser/resources/settings/people_page/remocode_account_browser_proxy.ts
-@@ -0,0 +1,75 @@
+@@ -0,0 +1,77 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -24,6 +24,8 @@ new file mode 100644
 +  busy: boolean;
 +  // Native local-profile policy; independent of cloud sign-in.
 +  canAddProfile?: boolean;
++  // True when an encrypted session remains recoverable via retry().
++  canRetry?: boolean;
 +  // Optional for compatibility; logoutPending/logoutFailed also signal this.
 +  providerRevoked?: boolean;
 +}

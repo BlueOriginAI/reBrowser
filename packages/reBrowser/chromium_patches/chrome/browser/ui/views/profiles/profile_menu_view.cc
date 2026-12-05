@@ -168,7 +168,7 @@ diff --git a/chrome/browser/ui/views/profiles/profile_menu_view.cc b/chrome/brow
  void ProfileMenuView::BuildGuestIdentity() {
    menu_title_ = l10n_util::GetStringUTF16(IDS_GUEST_PROFILE_NAME);
    menu_subtitle_ = std::u16string();
-@@ -648,313 +578,163 @@
+@@ -648,313 +578,168 @@
    }
  }
  
@@ -546,6 +546,11 @@ diff --git a/chrome/browser/ui/views/profiles/profile_menu_view.cc b/chrome/brow
 -  if (!params.button_text.empty() && params.button_action.is_null()) {
 +    }
 +    params.subtitle = l10n_util::GetStringUTF16(message_id);
++    if (account_state && state.FindBool("canRetry").value_or(false)) {
++      params.button_text =
++          l10n_util::GetStringUTF16(IDS_SETTINGS_REMOCODE_ACCOUNT_RETRY);
++      action = RemocodeAction::kRetry;
++    }
 +    // A missing keyed service is unavailable, not a usable sign-in action.
 +    if (!account_state) {
 +      params.button_text.clear();
@@ -635,7 +640,7 @@ diff --git a/chrome/browser/ui/views/profiles/profile_menu_view.cc b/chrome/brow
  }
  
  void ProfileMenuView::MaybeBuildBatchUploadButton() {
-@@ -1217,26 +997,11 @@
+@@ -1217,26 +1002,11 @@
  
  void ProfileMenuView::BuildFeatureButtons() {
    CHECK(!profile().IsGuestSession());
@@ -667,7 +672,7 @@ diff --git a/chrome/browser/ui/views/profiles/profile_menu_view.cc b/chrome/brow
  }
  
  #if BUILDFLAG(ENABLE_DICE_SUPPORT)
-@@ -1349,6 +1114,11 @@
+@@ -1349,6 +1119,11 @@
    CHECK(!profile().IsGuestSession());
  
    AddProfileManagementFeaturesSeparator();

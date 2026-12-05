@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..62652c618cd7147fdb55c9ea1be52d76e764de8d
 --- /dev/null
 +++ b/chrome/browser/browseros/account/remocode_account_service.cc
-@@ -0,0 +1,595 @@
+@@ -0,0 +1,673 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license.
 +#include "chrome/browser/browseros/account/remocode_account_service.h"
@@ -15,6 +15,7 @@ index 0000000000000000000000000000000000000000..62652c618cd7147fdb55c9ea1be52d76
 +#include "base/functional/bind.h"
 +#include "base/json/json_reader.h"
 +#include "base/json/json_writer.h"
++#include "base/power_monitor/power_monitor.h"
 +#include "base/task/bind_post_task.h"
 +#include "chrome/browser/profiles/profile.h"
 +#include "chrome/browser/profiles/profile_attributes_entry.h"
@@ -26,6 +27,7 @@ index 0000000000000000000000000000000000000000..62652c618cd7147fdb55c9ea1be52d76
 +#include "components/prefs/pref_service.h"
 +#include "content/public/browser/browser_task_traits.h"
 +#include "content/public/browser/browser_thread.h"
++#include "content/public/browser/network_service_instance.h"
 +#include "net/base/load_flags.h"
 +#include "net/base/net_errors.h"
 +#include "net/http/http_response_headers.h"
@@ -92,9 +94,19 @@ index 0000000000000000000000000000000000000000..62652c618cd7147fdb55c9ea1be52d76
 +    Profile* profile,
 +    scoped_refptr<network::SharedURLLoaderFactory> url_loader_factory,
 +    os_crypt_async::OSCryptAsync* os_crypt)
-+    : profile_(profile), url_loader_factory_(std::move(url_loader_factory)) {
++    : profile_(profile),
++      url_loader_factory_(std::move(url_loader_factory)),
++      os_crypt_(os_crypt) {
 +  CHECK(!profile_->IsOffTheRecord());
-+  CHECK(os_crypt);
++  CHECK(os_crypt_);
++  base::PowerMonitor::GetInstance()->AddPowerSuspendObserver(this);
++  observing_power_ = true;
++  if (g_browser_process) {
++    network_tracker_ = content::GetNetworkConnectionTracker();
++    if (network_tracker_) {
++      network_tracker_->AddNetworkConnectionObserver(this);
++    }
++  }
 +  // Migrate only known generated names, never a user-customized profile name.
 +  auto* pref_service = profile_->GetPrefs();
 +  const std::string& name = pref_service->GetString(prefs::kProfileName);
@@ -119,13 +131,31 @@ index 0000000000000000000000000000000000000000..62652c618cd7147fdb55c9ea1be52d76
 +  os_crypt->GetInstance(base::BindOnce(&AccountService::OnEncryptor,
 +                                      weak_factory_.GetWeakPtr()));
 +}
-+AccountService::~AccountService() = default;
++AccountService::~AccountService() {
++  RemoveSystemObservers();
++}
++void AccountService::RemoveSystemObservers() {
++  if (observing_power_) {
++    base::PowerMonitor::GetInstance()->RemovePowerSuspendObserver(this);
++    observing_power_ = false;
++  }
++  if (network_tracker_) {
++    network_tracker_->RemoveNetworkConnectionObserver(this);
++    network_tracker_ = nullptr;
++  }
++}
 +void AccountService::Shutdown() {
 +  shutdown_ = true;
++  RemoveSystemObservers();
++  os_crypt_ = nullptr;
 +  StopOperations();
 +  weak_factory_.InvalidateWeakPtrs();
 +  access_token_.clear();
 +  refresh_token_.clear();
++}
++bool AccountService::HasRecoverableCredentials() const {
++  return !refresh_token_.empty() ||
++         !profile_->GetPrefs()->GetString(kRefreshPref).empty();
 +}
 +base::DictValue AccountService::GetState() const {
 +  base::DictValue result;
@@ -134,6 +164,7 @@ index 0000000000000000000000000000000000000000..62652c618cd7147fdb55c9ea1be52d76
 +  result.Set("message", message_);
 +  result.Set("displayName", display_name_);
 +  result.Set("email", email_);
++  result.Set("canRetry", HasRecoverableCredentials());
 +  return result;
 +}
 +base::CallbackListSubscription AccountService::Observe(
@@ -185,6 +216,7 @@ index 0000000000000000000000000000000000000000..62652c618cd7147fdb55c9ea1be52d76
 +  callback_server_.Reset();
 +  authorization_timer_.Stop();
 +  refresh_timer_.Stop();
++  retry_timer_.Stop();
 +  oauth_state_.clear();
 +  verifier_.clear();
 +  flow_id_.clear();
@@ -208,7 +240,38 @@ index 0000000000000000000000000000000000000000..62652c618cd7147fdb55c9ea1be52d76
 +  if (reauth) ClearCredentials();
 +  state_ = reauth ? "reauthRequired" : "error";
 +  message_ = std::move(message);
++  if (!reauth) ScheduleAutoRetry();
 +  Notify();
++}
++void AccountService::ScheduleAutoRetry() {
++  if (shutdown_ || state_ != "error" || !HasRecoverableCredentials()) return;
++  if (message_ != "networkError" && message_ != "providerError" &&
++      message_ != "storageUnavailable") {
++    return;
++  }
++  static constexpr int kBackoffSeconds[] = {5, 15, 30, 60, 180, 300};
++  const size_t index = std::min<size_t>(
++      retry_attempt_, std::size(kBackoffSeconds) - 1);
++  ++retry_attempt_;
++  retry_timer_.Start(FROM_HERE, base::Seconds(kBackoffSeconds[index]), this,
++                     &AccountService::Retry);
++}
++void AccountService::MaybeRecoverOrRefresh() {
++  if (shutdown_ || initializing_ || loader_ || state_ == "authorizing") return;
++  if (state_ == "error" && HasRecoverableCredentials()) {
++    Retry();
++  } else if (state_ == "signedIn" && !refresh_token_.empty() &&
++             expiration_ <= base::Time::Now() + base::Seconds(60)) {
++    Refresh();
++  }
++}
++void AccountService::OnResume() {
++  MaybeRecoverOrRefresh();
++}
++void AccountService::OnConnectionChanged(
++    net::NetworkChangeNotifier::ConnectionType type) {
++  if (type == net::NetworkChangeNotifier::CONNECTION_NONE) return;
++  MaybeRecoverOrRefresh();
 +}
 +void AccountService::Login(
 +    base::OnceCallback<void(const GURL&)> open_authorization) {
@@ -219,6 +282,7 @@ index 0000000000000000000000000000000000000000..62652c618cd7147fdb55c9ea1be52d76
 +  }
 +  // Reauthentication is a new transaction. A previous refresh can never win.
 +  StopOperations();
++  retry_attempt_ = 0;
 +  oauth_state_ = RandomOAuthSecret();
 +  verifier_ = RandomOAuthSecret();
 +  state_ = "authorizing";
@@ -280,11 +344,19 @@ index 0000000000000000000000000000000000000000..62652c618cd7147fdb55c9ea1be52d76
 +}
 +void AccountService::Retry() {
 +  if (shutdown_ || initializing_ || loader_ || state_ == "authorizing") return;
++  retry_timer_.Stop();
 +  if (!refresh_token_.empty()) {
 +    Refresh();
 +  } else if (!profile_->GetPrefs()->GetString(kRefreshPref).empty()) {
 +    // Retry an unavailable keychain without deleting the recoverable blob.
-+    OnEncryptor(encryptor_);
++    if (os_crypt_ && (!encryptor_ || !encryptor_->IsDecryptionAvailable())) {
++      initializing_ = true;
++      Notify();
++      os_crypt_->GetInstance(base::BindOnce(&AccountService::OnEncryptor,
++                                            weak_factory_.GetWeakPtr()));
++    } else {
++      OnEncryptor(encryptor_);
++    }
 +  }
 +}
 +void AccountService::Refresh() {
@@ -408,6 +480,10 @@ index 0000000000000000000000000000000000000000..62652c618cd7147fdb55c9ea1be52d76
 +  if (kind == Request::kStart || kind == Request::kMe) {
 +    loader_->SetRetryOptions(1, network::SimpleURLLoader::RETRY_ON_NETWORK_CHANGE |
 +                                    network::SimpleURLLoader::RETRY_ON_NAME_NOT_RESOLVED);
++  } else if (kind == Request::kRefresh) {
++    // DNS resolution happens before any HTTP POST is transmitted, so retrying
++    // transient wake/boot name-resolution errors cannot double-spend a token.
++    loader_->SetRetryOptions(1, network::SimpleURLLoader::RETRY_ON_NAME_NOT_RESOLVED);
 +  }
 +  loader_->SetTimeoutDuration(base::Seconds(30));
 +  loader_->SetAllowHttpErrorResults(true);
@@ -469,6 +545,7 @@ index 0000000000000000000000000000000000000000..62652c618cd7147fdb55c9ea1be52d76
 +  if (kind == Request::kMe) {
 +    if (!AcceptAccount(*data)) { Fail("providerError"); return; }
 +    state_ = "signedIn";
++    retry_attempt_ = 0;
 +    message_.clear();
 +    FetchAvatar();
 +    const auto remaining = expiration_ - base::Time::Now();
@@ -499,6 +576,7 @@ index 0000000000000000000000000000000000000000..62652c618cd7147fdb55c9ea1be52d76
 +  // Invalidate every pending callback before touching credentials, even if a
 +  // refresh has already rotated remotely. Local logout always wins.
 +  StopOperations();
++  retry_attempt_ = 0;
 +  ClearCredentials();
 +  state_ = "signedOut";
 +  message_ = had_credentials ? "logoutFailed" : "";

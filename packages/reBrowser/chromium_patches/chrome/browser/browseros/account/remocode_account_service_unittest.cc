@@ -2,7 +2,7 @@ diff --git a/chrome/browser/browseros/account/remocode_account_service_unittest.
 new file mode 100644
 --- /dev/null
 +++ b/chrome/browser/browseros/account/remocode_account_service_unittest.cc
-@@ -0,0 +1,489 @@
+@@ -0,0 +1,521 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license.
 +#include "chrome/browser/browseros/account/remocode_account_service.h"
@@ -490,5 +490,37 @@ new file mode 100644
 +  Reply("/sync/status", "{}", net::HTTP_UNAUTHORIZED);
 +  EXPECT_EQ(result, 401);
 +  EXPECT_EQ(network_.total_requests(), requests);
++}
++TEST_F(AccountServiceTest, TransientRefreshFailureAutoRetriesWithBackoffAndRecovers) {
++  Seed();
++  Start();
++  Reply("/refresh", "{}", net::HTTP_SERVICE_UNAVAILABLE);
++  EXPECT_EQ(State(), "error");
++  EXPECT_TRUE(service_->GetState().FindBool("canRetry").value_or(false));
++  task_environment_.FastForwardBy(base::Seconds(5));
++  ASSERT_TRUE(network_.IsPending(std::string(kBrokerUrl) + "/refresh"));
++  Reply("/refresh", kTokens);
++  Reply("/me", kMe);
++  EXPECT_EQ(State(), "signedIn");
++}
++TEST_F(AccountServiceTest, ResumeAndNetworkReconnectRecoverErrorOrExpiredSession) {
++  Seed();
++  Start();
++  Reply("/refresh", "{}", net::HTTP_SERVICE_UNAVAILABLE);
++  EXPECT_EQ(State(), "error");
++  service_->OnConnectionChanged(
++      net::NetworkChangeNotifier::ConnectionType::CONNECTION_WIFI);
++  task_environment_.RunUntilIdle();
++  ASSERT_TRUE(network_.IsPending(std::string(kBrokerUrl) + "/refresh"));
++  Reply("/refresh", kTokens);
++  Reply("/me", kMe);
++  ASSERT_EQ(State(), "signedIn");
++  ExpireAccess();
++  service_->OnResume();
++  task_environment_.RunUntilIdle();
++  ASSERT_TRUE(network_.IsPending(std::string(kBrokerUrl) + "/refresh"));
++  Reply("/refresh", kTokens);
++  Reply("/me", kMe);
++  EXPECT_EQ(State(), "signedIn");
 +}
 +}  // namespace remocode

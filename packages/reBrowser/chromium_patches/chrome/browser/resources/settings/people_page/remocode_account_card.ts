@@ -2,7 +2,7 @@ diff --git a/chrome/browser/resources/settings/people_page/remocode_account_card
 new file mode 100644
 --- /dev/null
 +++ b/chrome/browser/resources/settings/people_page/remocode_account_card.ts
-@@ -0,0 +1,609 @@
+@@ -0,0 +1,620 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -196,6 +196,7 @@ new file mode 100644
 +      message: typeof account.message === 'string' ? account.message : '',
 +      busy: account.busy === true,
 +      canAddProfile: account.canAddProfile === true,
++      canRetry: account.canRetry === true,
 +      providerRevoked: typeof account.providerRevoked === 'boolean' ?
 +          account.providerRevoked : undefined,
 +    };
@@ -479,6 +480,11 @@ new file mode 100644
 +    }
 +  }
 +
++  private canRetry_(account: RemocodeAccountState): boolean {
++    return account.state === 'error' &&
++        (account.canRetry === true || account.message === 'storageUnavailable');
++  }
++
 +  private getEntryLabel_(account: RemocodeAccountState, loading: boolean): string {
 +    if (loading) {
 +      return loadTimeData.getString('remocodeAccountLoading');
@@ -491,6 +497,9 @@ new file mode 100644
 +    }
 +    if (account.state === 'reauthRequired') {
 +      return loadTimeData.getString('remocodeAccountReauth');
++    }
++    if (this.canRetry_(account)) {
++      return loadTimeData.getString('remocodeAccountRetry');
 +    }
 +    return loadTimeData.getString('remocodeAccountLogin');
 +  }
@@ -516,6 +525,8 @@ new file mode 100644
 +      this.onManageClick_();
 +    } else if (this.account_.state === 'authorizing') {
 +      this.onCancelClick_();
++    } else if (this.canRetry_(this.account_)) {
++      this.runAction_(() => this.proxy_.retry());
 +    } else {
 +      this.onLoginClick_();
 +    }
