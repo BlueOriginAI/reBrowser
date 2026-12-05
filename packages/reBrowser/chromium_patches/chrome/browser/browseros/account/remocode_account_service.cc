@@ -1,9 +1,8 @@
 diff --git a/chrome/browser/browseros/account/remocode_account_service.cc b/chrome/browser/browseros/account/remocode_account_service.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..62652c618cd7147fdb55c9ea1be52d76e764de8d
 --- /dev/null
 +++ b/chrome/browser/browseros/account/remocode_account_service.cc
-@@ -0,0 +1,674 @@
+@@ -0,0 +1,656 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license.
 +#include "chrome/browser/browseros/account/remocode_account_service.h"
@@ -220,8 +219,6 @@ index 0000000000000000000000000000000000000000..62652c618cd7147fdb55c9ea1be52d76
 +  retry_timer_.Stop();
 +  oauth_state_.clear();
 +  verifier_.clear();
-+  flow_id_.clear();
-+  open_authorization_.Reset();
 +}
 +void AccountService::ClearCredentials() {
 +  access_token_.clear();
@@ -307,17 +304,17 @@ index 0000000000000000000000000000000000000000..62652c618cd7147fdb55c9ea1be52d76
 +    Fail("portInUse");
 +    return;
 +  }
-+  // Register a server-timestamped, one-use flow before visiting the provider.
-+  // This prevents pre-logout-all codes being exchanged after its cutoff.
-+  open_authorization_ = std::move(open);
-+  base::DictValue body;
-+  body.Set("challenge", PKCEChallenge(verifier_));
-+  body.Set("state", oauth_state_);
-+  Send(Request::kStart, std::move(body));
++  const GURL authorize = DesktopV2AuthorizeURL(oauth_state_, verifier_);
++  if (!open || !authorize.is_valid()) {
++    Fail("providerError");
++    return;
++  }
++  std::move(open).Run(authorize);
++  Notify();
 +}
 +void AccountService::OnCallback(uint64_t generation, OAuthCallback callback) {
 +  if (generation != generation_ || shutdown_ || state_ != "authorizing" ||
-+      flow_id_.empty() || loader_) return;
++      verifier_.empty() || loader_) return;
 +  // The IO server has already consumed the state. Stop accepting requests.
 +  callback_server_.Reset();
 +  oauth_state_.clear();
@@ -326,9 +323,9 @@ index 0000000000000000000000000000000000000000..62652c618cd7147fdb55c9ea1be52d76
 +    return;
 +  }
 +  base::DictValue body;
-+  body.Set("flowId", std::move(flow_id_));
 +  body.Set("code", std::move(callback.code));
 +  body.Set("verifier", std::move(verifier_));
++  verifier_.clear();
 +  body.Set("name", "reBrowser");
 +  Send(Request::kExchange, std::move(body));
 +}
@@ -464,12 +461,15 @@ index 0000000000000000000000000000000000000000..62652c618cd7147fdb55c9ea1be52d76
 +  CHECK(!loader_);
 +  request_kind_ = kind;
 +  logout_pending_ = kind == Request::kLogout;
-+  const char* path = kind == Request::kStart ? "/start" :
-+      kind == Request::kExchange ? "/exchange" :
++  const bool use_v2 =
++      kind == Request::kExchange ||
++      (kind == Request::kRefresh &&
++       refresh_token_.starts_with(kV2RefreshPrefix));
++  const char* path = kind == Request::kExchange ? "/exchange" :
 +      kind == Request::kRefresh ? "/refresh" :
 +      kind == Request::kMe ? "/me" : "/logout";
 +  auto request = std::make_unique<network::ResourceRequest>();
-+  request->url = GURL(std::string(kBrokerUrl) + path);
++  request->url = GURL(std::string(use_v2 ? kBrokerV2Url : kBrokerUrl) + path);
 +  request->method = kind == Request::kMe ? "GET" : "POST";
 +  request->credentials_mode = network::mojom::CredentialsMode::kOmit;
 +  request->redirect_mode = network::mojom::RedirectMode::kError;
@@ -478,7 +478,7 @@ index 0000000000000000000000000000000000000000..62652c618cd7147fdb55c9ea1be52d76
 +  request->headers.SetHeader("Accept", "application/json");
 +  if (!bearer.empty()) request->headers.SetHeader("Authorization", "Bearer " + bearer);
 +  loader_ = network::SimpleURLLoader::Create(std::move(request), kAccountTraffic);
-+  if (kind == Request::kStart || kind == Request::kMe) {
++  if (kind == Request::kMe) {
 +    loader_->SetRetryOptions(1, network::SimpleURLLoader::RETRY_ON_NETWORK_CHANGE |
 +                                    network::SimpleURLLoader::RETRY_ON_NAME_NOT_RESOLVED);
 +  } else if (kind == Request::kRefresh) {
@@ -524,25 +524,6 @@ index 0000000000000000000000000000000000000000..62652c618cd7147fdb55c9ea1be52d76
 +  }
 +  auto data = base::JSONReader::ReadDict(*body, base::JSON_PARSE_RFC);
 +  if (!data) { Fail("providerError"); return; }
-+  if (kind == Request::kStart) {
-+    const auto* flow_id = data->FindString("flowId");
-+    const auto* authorization_url = data->FindString("authorizationUrl");
-+    const auto* server_verifier = data->FindString("verifier");
-+    if (!ValidString(flow_id, 256) || !ValidString(authorization_url, 8192) ||
-+        !server_verifier || !IsValidPKCEVerifier(*server_verifier) ||
-+        !ValidateAuthorizationURL(GURL(*authorization_url), oauth_state_, *server_verifier) ||
-+        !open_authorization_) {
-+      Fail("providerError");
-+      return;
-+    }
-+    // The broker contributes unpredictable PKCE material tied to flow start.
-+    // A new flow cannot be paired with an older code by reusing a challenge.
-+    verifier_ = *server_verifier;
-+    flow_id_ = *flow_id;
-+    std::move(open_authorization_).Run(GURL(*authorization_url));
-+    Notify();
-+    return;
-+  }
 +  if (kind == Request::kMe) {
 +    if (!AcceptAccount(*data)) { Fail("providerError"); return; }
 +    state_ = "signedIn";

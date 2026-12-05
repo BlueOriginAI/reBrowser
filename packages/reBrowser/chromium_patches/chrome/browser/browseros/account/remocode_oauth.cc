@@ -2,7 +2,7 @@ diff --git a/chrome/browser/browseros/account/remocode_oauth.cc b/chrome/browser
 new file mode 100644
 --- /dev/null
 +++ b/chrome/browser/browseros/account/remocode_oauth.cc
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,115 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license.
 +#include "chrome/browser/browseros/account/remocode_oauth.h"
@@ -35,6 +35,18 @@ new file mode 100644
 +      verifier.find_first_not_of(
 +          "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_") ==
 +          std::string_view::npos;
++}
++GURL DesktopV2AuthorizeURL(std::string_view state, std::string_view verifier) {
++  GURL url("https://remocode.cc/authorize/");
++  for (const auto& [key, value] : {
++           std::pair<std::string, std::string>{"app", "rebrowser"},
++           {"challenge", PKCEChallenge(verifier)},
++           {"state", std::string(state)},
++           {"port", "48123"},
++           {"callback_path", "/remocode/callback"}}) {
++    url = net::AppendQueryParameter(url, key, value);
++  }
++  return url;
 +}
 +GURL AuthorizationURL(std::string_view state, std::string_view verifier) {
 +  GURL url("https://clerk.remocode.cc/oauth/authorize");

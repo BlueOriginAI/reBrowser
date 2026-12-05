@@ -2,7 +2,7 @@ diff --git a/chrome/browser/browseros/account/remocode_oauth_unittest.cc b/chrom
 new file mode 100644
 --- /dev/null
 +++ b/chrome/browser/browseros/account/remocode_oauth_unittest.cc
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,120 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license.
 +#include "chrome/browser/browseros/account/remocode_oauth.h"
@@ -13,6 +13,23 @@ new file mode 100644
 +TEST(RemocodeOAuthTest, RFC7636S256Vector) {
 +  EXPECT_EQ("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
 +      PKCEChallenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"));
++}
++TEST(RemocodeOAuthTest, DesktopV2AuthorizeContract) {
++  const GURL url = DesktopV2AuthorizeURL("state", "verifier");
++  EXPECT_EQ("https", url.scheme());
++  EXPECT_EQ("remocode.cc", url.host());
++  EXPECT_EQ("/authorize/", url.path());
++  for (const auto& [key, expected] : {
++      std::pair<std::string, std::string>{"app", "rebrowser"},
++      {"challenge", PKCEChallenge("verifier")},
++      {"state", "state"},
++      {"port", "48123"},
++      {"callback_path", "/remocode/callback"}}) {
++    std::string value;
++    EXPECT_TRUE(net::GetValueForKeyInQuery(url, key, &value));
++    EXPECT_EQ(expected, value);
++  }
++  EXPECT_FALSE(url.spec().contains("verifier="));
 +}
 +TEST(RemocodeOAuthTest, AuthorizationContract) {
 +  const GURL url = AuthorizationURL("state", "verifier");

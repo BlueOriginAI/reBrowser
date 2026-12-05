@@ -2,7 +2,7 @@ diff --git a/chrome/browser/browseros/account/remocode_account_service.h b/chrom
 new file mode 100644
 --- /dev/null
 +++ b/chrome/browser/browseros/account/remocode_account_service.h
-@@ -0,0 +1,152 @@
+@@ -0,0 +1,150 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license.
 +#ifndef CHROME_BROWSER_BROWSEROS_ACCOUNT_REMOCODE_ACCOUNT_SERVICE_H_
@@ -90,7 +90,7 @@ new file mode 100644
 +  void OnSyncResponse(uint64_t generation, std::optional<std::string> body);
 +  std::deque<SyncRequest> sync_requests_;
 +  std::unique_ptr<network::SimpleURLLoader> sync_loader_;
-+  enum class Request { kStart, kExchange, kRefresh, kMe, kLogout };
++  enum class Request { kExchange, kRefresh, kMe, kLogout };
 +  void OnEncryptor(scoped_refptr<os_crypt_async::Encryptor> encryptor);
 +  void OnListenerReady(uint64_t generation,
 +                       base::OnceCallback<void(const GURL&)> open, bool ready);
@@ -139,8 +139,6 @@ new file mode 100644
 +  std::string message_;
 +  std::string oauth_state_;
 +  std::string verifier_;
-+  std::string flow_id_;
-+  base::OnceCallback<void(const GURL&)> open_authorization_;
 +  std::string access_token_;  // Never persisted or sent to WebUI.
 +  std::string refresh_token_; // Persisted only through OSCryptAsync.
 +  std::string installation_id_;

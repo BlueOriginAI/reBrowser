@@ -2,14 +2,13 @@ diff --git a/chrome/browser/ui/webui/settings/remocode_account_handler.cc b/chro
 new file mode 100644
 --- /dev/null
 +++ b/chrome/browser/ui/webui/settings/remocode_account_handler.cc
-@@ -0,0 +1,194 @@
+@@ -0,0 +1,192 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license.
 +#include "chrome/browser/ui/webui/settings/remocode_account_handler.h"
 +#include "base/functional/bind.h"
 +#include "base/supports_user_data.h"
 +#include "base/task/single_thread_task_runner.h"
-+#include "net/base/url_util.h"
 +#include "content/public/browser/web_contents.h"
 +#include "chrome/browser/browseros/account/remocode_account_service.h"
 +#include "chrome/browser/browseros/account/remocode_account_service_factory.h"
@@ -72,15 +71,14 @@ new file mode 100644
 +    return;
 +  }
 +
-+  // The broker URL has already passed the native OAuth/PKCE checks. The
-+  // website validates the consent destination before continuing the flow.
-+  GURL::Replacements query;
-+  query.SetQueryStr(authorization.query());
-+  const GURL consent = GURL("https://remocode.cc/oauth-consent")
-+                           .ReplaceComponents(query);
-+  const GURL login = net::AppendQueryParameter(
-+      GURL("https://remocode.cc/?auth=sign-in"), "redirect_url", consent.spec());
-+  NavigateParams params(browser.get(), login, ui::PAGE_TRANSITION_LINK);
++  // First-party Desktop V2 authorization URL on remocode.cc.
++  if (!authorization.is_valid() || !authorization.SchemeIs("https") ||
++      authorization.host() != "remocode.cc" ||
++      authorization.path() != "/authorize/") {
++    service->Cancel();
++    return;
++  }
++  NavigateParams params(browser.get(), authorization, ui::PAGE_TRANSITION_LINK);
 +  params.disposition = WindowOpenDisposition::NEW_FOREGROUND_TAB;
 +  params.tabstrip_add_types |= AddTabTypes::ADD_INHERIT_OPENER;
 +  Navigate(&params);

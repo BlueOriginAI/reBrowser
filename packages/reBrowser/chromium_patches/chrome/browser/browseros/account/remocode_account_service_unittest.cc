@@ -2,7 +2,7 @@ diff --git a/chrome/browser/browseros/account/remocode_account_service_unittest.
 new file mode 100644
 --- /dev/null
 +++ b/chrome/browser/browseros/account/remocode_account_service_unittest.cc
-@@ -0,0 +1,521 @@
+@@ -0,0 +1,494 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license.
 +#include "chrome/browser/browseros/account/remocode_account_service.h"
@@ -25,7 +25,10 @@ new file mode 100644
 +
 +namespace remocode {
 +namespace {
-+constexpr char kServerVerifier[] = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
++constexpr char kV2Tokens[] = R"({"accessToken":"rcd2.test-access-secret",
++  "refreshToken":"rcr2_rotated-refresh-secret","expiresIn":3600,
++  "account":{"displayName":"Test User","email":"test@example.invalid"},
++  "installationId":"installation-1"})";
 +constexpr char kTokens[] = R"({"accessToken":"test-access-secret",
 +  "refreshToken":"rotated-refresh-secret","expiresIn":3600,
 +  "account":{"displayName":"Test User","email":"test@example.invalid"},
@@ -69,6 +72,12 @@ new file mode 100644
 +             net::HttpStatusCode status = net::HTTP_OK) {
 +    ASSERT_TRUE(network_.SimulateResponseForPendingRequest(
 +        std::string(kBrokerUrl) + path, body, status));
++    task_environment_.RunUntilIdle();
++  }
++  void ReplyV2(const char* path, const char* body,
++               net::HttpStatusCode status = net::HTTP_OK) {
++    ASSERT_TRUE(network_.SimulateResponseForPendingRequest(
++        std::string(kBrokerV2Url) + path, body, status));
 +    task_environment_.RunUntilIdle();
 +  }
 +  std::string State() { return *service_->GetState().FindString("state"); }
@@ -116,14 +125,6 @@ new file mode 100644
 +    service_->OnListenerReady(started_generation_, base::BindOnce(
 +        [](GURL* opened, const GURL& url) { *opened = url; }, &opened_url_), true);
 +    task_environment_.RunUntilIdle();
-+  }
-+  std::string FlowResponse() {
-+    base::DictValue response;
-+    response.Set("flowId", "test-flow");
-+    response.Set("verifier", kServerVerifier);
-+    response.Set("authorizationUrl",
-+        AuthorizationURL("test-state", kServerVerifier).spec());
-+    return *base::WriteJson(response);
 +  }
 +  base::DictValue PendingBody(size_t index = 0) {
 +    auto* request = network_.GetPendingRequest(index);
@@ -199,53 +200,31 @@ new file mode 100644
 +  DeliverAvatar(AvatarGeneration());
 +  EXPECT_FALSE(service_->GetAvatarImage().isNull());
 +}
-+TEST_F(AccountServiceTest, StartMustSucceedBeforeOpeningProviderOrExchangingCode) {
++TEST_F(AccountServiceTest, DesktopV2OpensAuthorizeAndExchangesOnce) {
 +  BeginAuthorization();
 +  EXPECT_EQ(State(), "authorizing");
-+  EXPECT_TRUE(opened_url_.is_empty());
-+  EXPECT_TRUE(network_.IsPending(std::string(kBrokerUrl) + "/start"));
-+  EXPECT_EQ(*PendingBody().FindString("state"), "test-state");
-+  EXPECT_EQ(*PendingBody().FindString("challenge"), PKCEChallenge("test-verifier"));
-+  EXPECT_FALSE(PendingBody().Find("verifier"));
-+  const std::string response = FlowResponse();
-+  Reply("/start", response.c_str());
-+  EXPECT_EQ(opened_url_, AuthorizationURL("test-state", kServerVerifier));
++  EXPECT_EQ(opened_url_, DesktopV2AuthorizeURL("test-state", "test-verifier"));
++  EXPECT_EQ(network_.total_requests(), 0u);
 +  DeliverCode();
 +  DeliverCode();  // Replay cannot create a second broker exchange.
-+  EXPECT_EQ(network_.total_requests(), 2u);
-+  EXPECT_TRUE(network_.IsPending(std::string(kBrokerUrl) + "/exchange"));
-+  EXPECT_EQ(*PendingBody().FindString("flowId"), "test-flow");
-+  EXPECT_EQ(*PendingBody().FindString("verifier"), kServerVerifier);
++  EXPECT_EQ(network_.total_requests(), 1u);
++  EXPECT_TRUE(network_.IsPending(std::string(kBrokerV2Url) + "/exchange"));
++  EXPECT_FALSE(PendingBody().Find("flowId"));
++  EXPECT_EQ(*PendingBody().FindString("verifier"), "test-verifier");
 +  EXPECT_EQ(*PendingBody().FindString("code"), "test-code");
-+  Reply("/exchange", kTokens);
++  EXPECT_EQ(*PendingBody().FindString("name"), "reBrowser");
++  ReplyV2("/exchange", kV2Tokens);
++  Reply("/me", kMe);
++  EXPECT_EQ(State(), "signedIn");
++  ExpireAccess();
++  service_->OnResume();
++  task_environment_.RunUntilIdle();
++  EXPECT_TRUE(network_.IsPending(std::string(kBrokerV2Url) + "/refresh"));
++  ReplyV2("/refresh", kV2Tokens);
 +  Reply("/me", kMe);
 +  EXPECT_EQ(State(), "signedIn");
 +}
-+TEST_F(AccountServiceTest, UntrustedBrokerAuthorizationURLIsNeverOpened) {
-+  BeginAuthorization();
-+  auto response = base::JSONReader::ReadDict(FlowResponse(), base::JSON_PARSE_RFC);
-+  response->Set("authorizationUrl", "https://evil.test/oauth/authorize");
-+  Reply("/start", base::WriteJson(*response)->c_str());
-+  EXPECT_EQ(State(), "error");
-+  EXPECT_TRUE(opened_url_.is_empty());
-+  DeliverCode();
-+  EXPECT_EQ(network_.total_requests(), 1u);
-+}
-+TEST_F(AccountServiceTest, BrokerVerifierMustBeValidAndMatchURLChallenge) {
-+  BeginAuthorization();
-+  auto response = base::JSONReader::ReadDict(FlowResponse(), base::JSON_PARSE_RFC);
-+  response->Set("verifier", "too-short");
-+  Reply("/start", base::WriteJson(*response)->c_str());
-+  EXPECT_EQ(State(), "error");
-+  EXPECT_TRUE(opened_url_.is_empty());
-+  BeginAuthorization();
-+  response = base::JSONReader::ReadDict(FlowResponse(), base::JSON_PARSE_RFC);
-+  response->Set("verifier", std::string(43, 'x'));
-+  Reply("/start", base::WriteJson(*response)->c_str());
-+  EXPECT_EQ(State(), "error");
-+  EXPECT_TRUE(opened_url_.is_empty());
-+}
-+TEST_F(AccountServiceTest, CancelStartDoesNotReportUnissuedGrantRevocationFailure) {
++TEST_F(AccountServiceTest, CancelAuthorizingDoesNotReportUnissuedGrantRevocationFailure) {
 +  BeginAuthorization();
 +  service_->Cancel();
 +  EXPECT_EQ(State(), "signedOut");
@@ -254,30 +233,24 @@ new file mode 100644
 +}
 +TEST_F(AccountServiceTest, CancelInvalidatesFlowAndLateCode) {
 +  BeginAuthorization();
-+  const std::string response = FlowResponse();
-+  Reply("/start", response.c_str());
 +  service_->Cancel();
 +  DeliverCode();
 +  EXPECT_EQ(State(), "signedOut");
-+  EXPECT_EQ(network_.total_requests(), 1u);
++  EXPECT_EQ(network_.total_requests(), 0u);
 +  EXPECT_TRUE(profile_->GetPrefs()->GetString(kRefreshPref).empty());
 +}
 +TEST_F(AccountServiceTest, TimeoutInvalidatesFlowAndLateCode) {
 +  BeginAuthorization();
-+  const std::string response = FlowResponse();
-+  Reply("/start", response.c_str());
 +  Timeout();
 +  DeliverCode();
 +  EXPECT_EQ(State(), "error");
 +  EXPECT_EQ(*service_->GetState().FindString("message"), "timeout");
-+  EXPECT_EQ(network_.total_requests(), 1u);
++  EXPECT_EQ(network_.total_requests(), 0u);
 +}
 +TEST_F(AccountServiceTest, CancelDuringMeClearsNewCredentialBeforeRestart) {
 +  BeginAuthorization();
-+  const std::string response = FlowResponse();
-+  Reply("/start", response.c_str());
 +  DeliverCode();
-+  Reply("/exchange", kTokens);
++  ReplyV2("/exchange", kV2Tokens);
 +  EXPECT_FALSE(profile_->GetPrefs()->GetString(kRefreshPref).empty());
 +  service_->Cancel();
 +  EXPECT_EQ(State(), "signedOut");
