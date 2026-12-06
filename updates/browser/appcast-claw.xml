@@ -7,33 +7,37 @@
     <language>en</language>
 
     <item>
-      <title>reBrowser 0.1.13</title>
+      <title>reBrowser 0.1.14</title>
       <description sparkle:format="plain-text">适用于 Apple Silicon Mac。打开 DMG，将 reBrowser 拖入「应用程序」。
 
-- **桌面 V2 头像显示修复（配合线上账户服务）**：修复 Desktop V2 登录后工具栏与设置页头像回退为默认占位的问题，服务端 `/account/api/desktop/me` 为 V2 会话解析可信 Clerk 头像链接并自动同步展示。
-- **登录后立即显示「已订阅」状态**：
-  - 为只读 `/account/api/desktop/sync/status` 开启瞬时 DNS/网络变化安全重试；
-  - 修复 `RemocodeSyncService` 在云同步开关默认关闭时遇到瞬时失败不会自动重试权益状态的问题（`5s → 10s → 20s → … → 300s` 自动恢复）；
-  - 避免头像解码完成等非换号通知把已解析的 `active` / `free` 订阅状态重置为加载中，并在未解析状态下放开 30 秒节流；
-  - 设置页账号卡片（`chrome://settings/people`）在登录成功或切回窗口标签时自动按需刷新订阅状态，无需再手动点刷新。
+- **多 Agent 并发标签分层休眠（Tab Dormancy）**：
+  - 闲置 Agent 后台标签自动分级降耗：Level 1（默认 20s，可通过 `CLAW_TAB_UNFOCUS_MS` 配置）关闭聚焦模拟以恢复 Chromium 后台节流；Level 2（可选，通过 `CLAW_TAB_FREEZE_MS` 启用）调用 `Page.setWebLifecycleState(&quot;frozen&quot;)` 冻结页面且不丢弃表单与登录态；
+  - 新工具调用进入或用户将标签切回前台时自动按序唤醒，驾驶舱预览截图自动兼容休眠态。
+- **Agent 标签默认静音/禁自动播放与可选精简模式（Lite Mode）**：
+  - Agent 新建标签默认静音并拦截媒体自动播放，降低多并发音视频解码开销；
+  - `tabs`（`action=&quot;new&quot;`）新增可选 `lite: true` 参数，支持按任务屏蔽图片、音视频流、Web 字体与 WebGL；空白页（`about:blank`）跳过自动快照以降低并发延迟。
+- **高并发稳定性与本地代理调优**：
+  - CDP 心跳保活（keepalive）感知近期入站流量并支持连续失败阈值，避免高负载下误断连；
+  - 审计预览截图新增同会话冷却与连续超时全局退避机制，减少高并发渲染争用；
+  - 内置 `BrowserOSServerProxy` 将监听队列 `kBackLog` 提升至 128、转发缓冲区提升至 64 KB 并开启 `TCP_NODELAY`。
 
 构建与验证信息：
-- 版本：`0.1.13`（Chromium `151.0.8163.137` / Rust 后端 `0.0.63` / 内置扩展 `0.2.43`）
+- 版本：`0.1.14`（Chromium `151.0.8163.137` / Rust 后端 `0.0.64` / 内置扩展 `0.2.43`）
 - 架构：`macOS arm64`
-- 源码提交：`2f21d2009b7543a88a13f89a76f9bbbb60a7eb6f`
+- 源码提交：`7041cb169a7c6ce9069b71342d6b17486cb27844`
 - 签名团队：`Developer ID Application: Cailai Lin (F2VPRQXFH4)`
-- App 公证：`2d59c438-68be-40b7-936e-c1a6bc243547`（Accepted &amp; Stapled）
-- DMG 公证：`80314c97-149e-464d-91bf-19d4e2f32372`（Accepted &amp; Stapled）
-- DMG SHA256：`005de91088ca88f189a4d1143473299cacee7b53fbecc2230d7ace99d09f563c`
+- App 公证：`0e2f7372-4f01-4844-afe0-63e0615cf137`（Accepted &amp; Stapled）
+- DMG 公证：`ad3f5091-01b4-4b50-8c09-fb0c87d0dc3a`（Accepted &amp; Stapled）
+- DMG SHA256：`bbfd1023e7fecb8d65f1c51c0ffb627660361e177bc5c5ab6cdbab54993e3443`
 - 完整校验值与来源清单见 `SHA256SUMS` 与 `SOURCE.json`。</description>
-      <sparkle:version>10000.0.1.13.0</sparkle:version>
-      <sparkle:shortVersionString>0.1.13</sparkle:shortVersionString>
-      <pubDate>Sat, 05 Dec 2026 16:18:52 +0000</pubDate>
+      <sparkle:version>10000.0.1.14.0</sparkle:version>
+      <sparkle:shortVersionString>0.1.14</sparkle:shortVersionString>
+      <pubDate>Sun, 06 Dec 2026 18:31:36 +0000</pubDate>
       <link>https://rebrowser.remocode.cc/</link>
       <enclosure
-        url="https://github.com/BlueOriginAI/reBrowser/releases/download/v0.1.13/reBrowser-0.1.13-macos-arm64.dmg"
-        sparkle:edSignature="fWe+zNqMenwqA9JsMSNDspCqAv79z8tEXEJJKVdvIEO5QZkndxRFz2yJXLYDam8nkG6b2lM7E1YM9+uICZeRCg=="
-        length="217957362"
+        url="https://github.com/BlueOriginAI/reBrowser/releases/download/v0.1.14/reBrowser-0.1.14-macos-arm64.dmg"
+        sparkle:edSignature="c88GE2S3flKfyBmtZEj343hYWyjIQKK3eqvpjhYx9IZf6YyxCXz4754uFF8Qo7cmVzWTOOts2y/Jl9YVXe1JCQ=="
+        length="218069219"
         type="application/octet-stream" />
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
     </item>
