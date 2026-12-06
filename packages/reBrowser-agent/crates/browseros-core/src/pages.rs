@@ -58,8 +58,109 @@ struct PageState {
     // list. Only these get focus emulation on attach, so an adopted user tab keeps
     // its real focus state (#2778).
     agent_created: HashSet<PageId>,
+    // Agent-opened pages explicitly opting into Lite Mode (block images/media/fonts/WebGL).
+    lite_pages: HashSet<PageId>,
     connection_epoch: u64,
     next_page_id: u32,
+}
+
+const AGENT_MUTE_NO_AUTOPLAY_SCRIPT: &str = r#"(function(){
+  if (window.__rebrowserMediaGuardInstalled) return;
+  window.__rebrowserMediaGuardInstalled = true;
+  try {
+    var origPlay = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function() {
+      try { this.muted = true; } catch (_) {}
+      var userActive = !!(navigator.userActivation && navigator.userActivation.isActive);
+      if (!userActive) {
+        try { this.autoplay = false; this.pause(); } catch (_) {}
+        return Promise.resolve();
+      }
+      return origPlay.apply(this, arguments);
+    };
+  } catch (_) {}
+  var enforce = function(ev) {
+    var el = ev && ev.target;
+    if (!el || (el.tagName !== 'VIDEO' && el.tagName !== 'AUDIO')) return;
+    try { el.muted = true; el.autoplay = false; el.preload = 'none'; } catch (_) {}
+    var userActive = !!(navigator.userActivation && navigator.userActivation.isActive);
+    if (!userActive && !el.paused) {
+      try { el.pause(); } catch (_) {}
+    }
+  };
+  document.addEventListener('play', enforce, true);
+  document.addEventListener('loadedmetadata', enforce, true);
+})();"#;
+
+const LITE_MODE_NO_WEBGL_SCRIPT: &str = r#"(function(){
+  if (window.__rebrowserLiteWebglGuardInstalled) return;
+  window.__rebrowserLiteWebglGuardInstalled = true;
+  try {
+    var origGetContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function(type) {
+      if (type === 'webgl' || type === 'webgl2' || type === 'experimental-webgl') {
+        return null;
+      }
+      return origGetContext.apply(this, arguments);
+    };
+  } catch (_) {}
+})();"#;
+
+const LITE_MODE_BLOCKED_URLS: &[&str] = &[
+    "*.png",
+    "*.png?*",
+    "*.jpg",
+    "*.jpg?*",
+    "*.jpeg",
+    "*.jpeg?*",
+    "*.gif",
+    "*.gif?*",
+    "*.webp",
+    "*.webp?*",
+    "*.avif",
+    "*.avif?*",
+    "*.ico",
+    "*.ico?*",
+    "*.bmp",
+    "*.mp4",
+    "*.mp4?*",
+    "*.webm",
+    "*.webm?*",
+    "*.m3u8",
+    "*.m3u8?*",
+    "*.m4s",
+    "*.m4s?*",
+    "*.mpd",
+    "*.mpd?*",
+    "*.mp3",
+    "*.mp3?*",
+    "*.wav",
+    "*.ogg",
+    "*.woff",
+    "*.woff?*",
+    "*.woff2",
+    "*.woff2?*",
+    "*.ttf",
+    "*.otf",
+];
+
+fn env_flag_enabled(key: &str, default: bool) -> bool {
+    match std::env::var(key) {
+        Ok(raw) => match raw.trim().to_ascii_lowercase().as_str() {
+            "1" | "true" | "yes" | "on" => true,
+            "0" | "false" | "no" | "off" => false,
+            _ => default,
+        },
+        Err(_) => default,
+    }
+}
+
+fn agent_mute_autoplay_enabled() -> bool {
+    env_flag_enabled("CLAW_AGENT_MUTE_AUTOPLAY", true)
+}
+
+fn agent_lite_mode_default() -> bool {
+    env_flag_enabled("CLAW_AGENT_LITE_MODE", false)
 }
 
 pub struct PageManager {
@@ -135,6 +236,7 @@ impl PageManager {
                 if let Some(info) = info {
                     state.sessions.remove(&info.target_id);
                     state.agent_created.remove(&page_id);
+                    state.lite_pages.remove(&page_id);
                     detached.push(page_id);
                 }
             }
@@ -189,6 +291,46 @@ impl PageManager {
             self.cdp.clone(),
             session_id.clone(),
         ))
+    }
+
+    pub async fn is_agent_created(&self, page_id: &PageId) -> bool {
+        self.state.lock().await.agent_created.contains(page_id)
+    }
+
+    /// Toggles `Emulation.setFocusEmulationEnabled` on an already-attached page without
+    /// triggering a fresh attach. Returns `Ok(false)` when the page is not attached.
+    pub async fn set_focus_emulation(
+        &self,
+        page_id: PageId,
+        enabled: bool,
+    ) -> Result<bool, CoreError> {
+        let Some(session) = self.get_attached_session(page_id).await else {
+            return Ok(false);
+        };
+        let _: Value = session
+            .send(
+                "Emulation.setFocusEmulationEnabled",
+                json!({ "enabled": enabled }),
+            )
+            .await?;
+        Ok(true)
+    }
+
+    /// Transitions an already-attached page between Chromium's `"frozen"` and `"active"`
+    /// web lifecycle states without discarding it. Returns `Ok(false)` when not attached.
+    pub async fn set_lifecycle_frozen(
+        &self,
+        page_id: PageId,
+        frozen: bool,
+    ) -> Result<bool, CoreError> {
+        let Some(session) = self.get_attached_session(page_id).await else {
+            return Ok(false);
+        };
+        let state = if frozen { "frozen" } else { "active" };
+        let _: Value = session
+            .send("Page.setWebLifecycleState", json!({ "state": state }))
+            .await?;
+        Ok(true)
     }
 
     pub async fn get_active(&self) -> Result<Option<PageInfo>, CoreError> {
@@ -357,7 +499,37 @@ impl PageManager {
             page_info_from_tab(page_id.clone(), tab, None),
         );
         state.agent_created.insert(page_id.clone());
+        if opts.lite.unwrap_or_else(agent_lite_mode_default) {
+            state.lite_pages.insert(page_id.clone());
+        }
         Ok(page_id)
+    }
+
+    pub async fn set_lite_mode(&self, page_id: PageId, enabled: bool) -> Result<(), CoreError> {
+        {
+            let mut state = self.state.lock().await;
+            if enabled {
+                state.lite_pages.insert(page_id.clone());
+            } else {
+                state.lite_pages.remove(&page_id);
+            }
+        }
+        if let Some(session) = self.get_attached_session(page_id).await {
+            let _ = session.send::<_, Value>("Network.enable", json!({})).await;
+            let urls: &[&str] = if enabled { LITE_MODE_BLOCKED_URLS } else { &[] };
+            let _: Value = session
+                .send("Network.setBlockedURLs", json!({ "urls": urls }))
+                .await?;
+            if enabled {
+                let _ = session
+                    .send::<_, Value>(
+                        "Page.addScriptToEvaluateOnNewDocument",
+                        json!({ "source": LITE_MODE_NO_WEBGL_SCRIPT }),
+                    )
+                    .await;
+            }
+        }
+        Ok(())
     }
 
     pub async fn close(&self, page_id: PageId) -> Result<(), CoreError> {
@@ -377,6 +549,7 @@ impl PageManager {
         state.pages.remove(&page_id);
         state.sessions.remove(&info.target_id);
         state.agent_created.remove(&page_id);
+        state.lite_pages.remove(&page_id);
         drop(state);
         if let Some(callback) = &self.hooks.on_page_detached {
             callback(page_id);
@@ -446,16 +619,54 @@ impl PageManager {
         // ack. Emulating focus keeps a tab the agent opened rendering at full
         // speed. Scoped to agent-created tabs so an adopted user tab keeps its
         // real focus state; best-effort, so it never fails attach (#2778).
-        let is_agent_created = self.state.lock().await.agent_created.contains(&page_id);
-        if is_agent_created
-            && let Err(err) = session
+        let (is_agent_created, is_lite) = {
+            let state = self.state.lock().await;
+            (
+                state.agent_created.contains(&page_id),
+                state.lite_pages.contains(&page_id),
+            )
+        };
+        if is_agent_created {
+            if let Err(err) = session
                 .send::<_, Value>(
                     "Emulation.setFocusEmulationEnabled",
                     json!({ "enabled": true }),
                 )
                 .await
-        {
-            warn!("failed to enable focus emulation for agent page {page_id:?}: {err}");
+            {
+                warn!("failed to enable focus emulation for agent page {page_id:?}: {err}");
+            }
+            if agent_mute_autoplay_enabled()
+                && let Err(err) = session
+                    .send::<_, Value>(
+                        "Page.addScriptToEvaluateOnNewDocument",
+                        json!({ "source": AGENT_MUTE_NO_AUTOPLAY_SCRIPT }),
+                    )
+                    .await
+            {
+                warn!("failed to install media mute/no-autoplay guard on {page_id:?}: {err}");
+            }
+            if is_lite {
+                let _ = session.send::<_, Value>("Network.enable", json!({})).await;
+                if let Err(err) = session
+                    .send::<_, Value>(
+                        "Network.setBlockedURLs",
+                        json!({ "urls": LITE_MODE_BLOCKED_URLS }),
+                    )
+                    .await
+                {
+                    warn!("failed to enable lite mode URL blocks on {page_id:?}: {err}");
+                }
+                if let Err(err) = session
+                    .send::<_, Value>(
+                        "Page.addScriptToEvaluateOnNewDocument",
+                        json!({ "source": LITE_MODE_NO_WEBGL_SCRIPT }),
+                    )
+                    .await
+                {
+                    warn!("failed to install lite mode WebGL guard on {page_id:?}: {err}");
+                }
+            }
         }
         self.state
             .lock()
@@ -532,6 +743,7 @@ pub struct NewPageOptions {
     pub background: Option<bool>,
     pub window_id: Option<WindowId>,
     pub tab_group_id: Option<String>,
+    pub lite: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -637,6 +849,7 @@ mod tests {
         ];
         responses.extend(attach_responses());
         responses.push(("Emulation.setFocusEmulationEnabled", json!({})));
+        responses.push(("Page.addScriptToEvaluateOnNewDocument", json!({})));
         let connection = TestConnection::new(responses);
         let manager = PageManager::new(connection.clone(), PageManagerHooks::default());
 
@@ -652,6 +865,56 @@ mod tests {
         assert_eq!(
             focus.map(|call| &call.params),
             Some(&json!({ "enabled": true }))
+        );
+        assert!(
+            calls
+                .iter()
+                .any(|call| call.method == "Page.addScriptToEvaluateOnNewDocument")
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn agent_created_lite_tab_blocks_media_and_webgl_on_attach() -> Result<(), Box<dyn Error>>
+    {
+        let mut responses = vec![
+            (
+                "Browser.createTab",
+                json!({ "tab": tab_json(8, "target-8") }),
+            ),
+            (
+                "Browser.getTabInfo",
+                json!({ "tab": tab_json(8, "target-8") }),
+            ),
+        ];
+        responses.extend(attach_responses());
+        responses.push(("Emulation.setFocusEmulationEnabled", json!({})));
+        responses.push(("Page.addScriptToEvaluateOnNewDocument", json!({})));
+        responses.push(("Network.enable", json!({})));
+        responses.push(("Network.setBlockedURLs", json!({})));
+        responses.push(("Page.addScriptToEvaluateOnNewDocument", json!({})));
+        let connection = TestConnection::new(responses);
+        let manager = PageManager::new(connection.clone(), PageManagerHooks::default());
+
+        let page_id = manager
+            .new_page(
+                "https://example.com",
+                NewPageOptions {
+                    lite: Some(true),
+                    ..NewPageOptions::default()
+                },
+            )
+            .await?;
+        manager.get_session(page_id).await?;
+
+        let calls = connection.calls()?;
+        assert!(calls.iter().any(|call| call.method == "Network.setBlockedURLs"));
+        assert_eq!(
+            calls
+                .iter()
+                .filter(|call| call.method == "Page.addScriptToEvaluateOnNewDocument")
+                .count(),
+            2
         );
         Ok(())
     }

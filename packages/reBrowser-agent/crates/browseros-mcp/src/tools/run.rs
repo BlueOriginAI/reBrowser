@@ -897,6 +897,7 @@ impl BrowserBridge {
                     .or_else(|| self.ctx.defaults.default_window_id.clone());
                 let tab_group_id = optional_string_field(opts, "tabGroupId")?
                     .or_else(|| self.ctx.defaults.default_tab_group_id.clone());
+                let lite = opts.and_then(|o| o.get("lite")).and_then(Value::as_bool);
                 let page_id = self
                     .control
                     .race(self.ctx.session.pages.new_page(
@@ -908,6 +909,7 @@ impl BrowserBridge {
                             background: Some(true),
                             window_id,
                             tab_group_id,
+                            lite,
                         },
                     ))
                     .await?;

@@ -7,12 +7,43 @@ use futures_util::future::BoxFuture;
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     sync::Arc,
+    time::{Duration, Instant},
 };
 use tokio::sync::{mpsc, oneshot};
-use tracing::warn;
+use tracing::{debug, warn};
 
 pub const AUDIT_INGRESS_CAPACITY: usize = 64;
 pub const AUDIT_PREVIEW_CONCURRENCY_LIMIT: usize = 2;
+pub const AUDIT_PREVIEW_MIN_INTERVAL: Duration = Duration::from_secs(3);
+pub const AUDIT_PREVIEW_TIMEOUT_THRESHOLD: u32 = 2;
+pub const AUDIT_PREVIEW_TIMEOUT_BACKOFF: Duration = Duration::from_secs(10);
+
+#[derive(Debug, Clone, Copy)]
+struct PreviewPolicy {
+    min_interval: Duration,
+    timeout_threshold: u32,
+    timeout_backoff: Duration,
+}
+
+impl Default for PreviewPolicy {
+    fn default() -> Self {
+        Self {
+            min_interval: AUDIT_PREVIEW_MIN_INTERVAL,
+            timeout_threshold: AUDIT_PREVIEW_TIMEOUT_THRESHOLD,
+            timeout_backoff: AUDIT_PREVIEW_TIMEOUT_BACKOFF,
+        }
+    }
+}
+
+impl PreviewPolicy {
+    fn disabled() -> Self {
+        Self {
+            min_interval: Duration::ZERO,
+            timeout_threshold: 0,
+            timeout_backoff: Duration::ZERO,
+        }
+    }
+}
 
 pub type AuditPreview =
     Arc<dyn Fn(String, i64) -> BoxFuture<'static, AppResult<bool>> + Send + Sync>;
@@ -82,6 +113,7 @@ struct SessionWork {
     preview_in_flight: bool,
     pending_preview: Option<PreviewRequest>,
     preview_queued: bool,
+    last_preview_started_at: Option<Instant>,
     flush_waiters: Vec<oneshot::Sender<AppResult<()>>>,
     errors: Vec<String>,
 }
@@ -94,17 +126,33 @@ pub struct AuditWorker {
 impl AuditWorker {
     #[must_use]
     pub fn new(audit_log: Arc<AuditLog>) -> Arc<Self> {
-        Self::start(
+        Self::start_with_policy(
             audit_log,
             AUDIT_INGRESS_CAPACITY,
             AUDIT_PREVIEW_CONCURRENCY_LIMIT,
+            PreviewPolicy::default(),
         )
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     fn start(
         store: Arc<dyn AuditStore>,
         ingress_capacity: usize,
         preview_concurrency: usize,
+    ) -> Arc<Self> {
+        Self::start_with_policy(
+            store,
+            ingress_capacity,
+            preview_concurrency,
+            PreviewPolicy::disabled(),
+        )
+    }
+
+    fn start_with_policy(
+        store: Arc<dyn AuditStore>,
+        ingress_capacity: usize,
+        preview_concurrency: usize,
+        preview_policy: PreviewPolicy,
     ) -> Arc<Self> {
         let (sender, receiver) = mpsc::channel(ingress_capacity);
         let (preview_sender, preview_receiver) = mpsc::channel(ingress_capacity);
@@ -115,7 +163,10 @@ impl AuditWorker {
                 preview_receiver,
                 store,
                 preview_concurrency,
+                preview_policy,
                 active_previews: 0,
+                consecutive_preview_timeouts: 0,
+                preview_backoff_until: None,
                 ready_previews: VecDeque::new(),
                 sessions: HashMap::new(),
                 shutdown_reply: None,
@@ -166,7 +217,10 @@ struct AuditActor {
     preview_receiver: mpsc::Receiver<PreviewCompletion>,
     store: Arc<dyn AuditStore>,
     preview_concurrency: usize,
+    preview_policy: PreviewPolicy,
     active_previews: usize,
+    consecutive_preview_timeouts: u32,
+    preview_backoff_until: Option<Instant>,
     ready_previews: VecDeque<String>,
     sessions: HashMap<String, SessionWork>,
     shutdown_reply: Option<oneshot::Sender<AppResult<()>>>,
@@ -295,22 +349,46 @@ impl AuditActor {
             .preview_in_flight = false;
         self.active_previews = self.active_previews.saturating_sub(1);
         match preview.result {
-            Ok(true) => match self.store.mark_screenshot(preview.row_id).await {
-                Ok(()) => {
-                    dirty_sessions.insert(preview.session_id.clone());
+            Ok(true) => {
+                self.consecutive_preview_timeouts = 0;
+                match self.store.mark_screenshot(preview.row_id).await {
+                    Ok(()) => {
+                        dirty_sessions.insert(preview.session_id.clone());
+                    }
+                    Err(error) => warn!(
+                        error = %error,
+                        dispatch_id = %preview.dispatch_id,
+                        "audit screenshot marker failed"
+                    ),
                 }
-                Err(error) => warn!(
-                    error = %error,
+            }
+            Ok(false) => {
+                self.consecutive_preview_timeouts = 0;
+            }
+            Err(error) => {
+                let message = error.to_string();
+                warn!(
+                    error = %message,
                     dispatch_id = %preview.dispatch_id,
-                    "audit screenshot marker failed"
-                ),
-            },
-            Ok(false) => {}
-            Err(error) => warn!(
-                error = %error,
-                dispatch_id = %preview.dispatch_id,
-                "audit preview failed"
-            ),
+                    "audit preview failed"
+                );
+                if self.preview_policy.timeout_threshold > 0
+                    && !self.preview_policy.timeout_backoff.is_zero()
+                    && message.contains("timed out")
+                {
+                    self.consecutive_preview_timeouts =
+                        self.consecutive_preview_timeouts.saturating_add(1);
+                    if self.consecutive_preview_timeouts >= self.preview_policy.timeout_threshold {
+                        let until = Instant::now() + self.preview_policy.timeout_backoff;
+                        self.preview_backoff_until = Some(until);
+                        self.consecutive_preview_timeouts = 0;
+                        debug!(
+                            backoff_ms = self.preview_policy.timeout_backoff.as_millis(),
+                            "pausing audit preview captures after consecutive timeouts"
+                        );
+                    }
+                }
+            }
         }
         let state = self.sessions.entry(preview.session_id.clone()).or_default();
         if state.pending_preview.is_some() && !state.preview_queued {
@@ -321,8 +399,21 @@ impl AuditActor {
     }
 
     fn queue_preview(&mut self, request: PreviewRequest) {
+        let now = Instant::now();
+        if let Some(until) = self.preview_backoff_until {
+            if now < until {
+                return;
+            }
+            self.preview_backoff_until = None;
+        }
         let session_id = request.session_id.clone();
         let state = self.sessions.entry(session_id.clone()).or_default();
+        if !self.preview_policy.min_interval.is_zero()
+            && let Some(last) = state.last_preview_started_at
+            && now.saturating_duration_since(last) < self.preview_policy.min_interval
+        {
+            return;
+        }
         state.pending_preview = Some(request);
         if !state.preview_in_flight && !state.preview_queued {
             state.preview_queued = true;
@@ -332,6 +423,19 @@ impl AuditActor {
     }
 
     fn start_ready_previews(&mut self) {
+        let now = Instant::now();
+        if let Some(until) = self.preview_backoff_until {
+            if now < until {
+                while let Some(session_id) = self.ready_previews.pop_front() {
+                    if let Some(state) = self.sessions.get_mut(&session_id) {
+                        state.preview_queued = false;
+                        state.pending_preview = None;
+                    }
+                }
+                return;
+            }
+            self.preview_backoff_until = None;
+        }
         while self.active_previews < self.preview_concurrency {
             let Some(session_id) = self.ready_previews.pop_front() else {
                 return;
@@ -341,9 +445,19 @@ impl AuditActor {
                 state.preview_queued = false;
                 if state.preview_in_flight {
                     None
+                } else if !self.preview_policy.min_interval.is_zero()
+                    && state
+                        .last_preview_started_at
+                        .is_some_and(|last| now.saturating_duration_since(last) < self.preview_policy.min_interval)
+                {
+                    state.pending_preview = None;
+                    None
                 } else {
                     let request = state.pending_preview.take();
-                    state.preview_in_flight = request.is_some();
+                    if request.is_some() {
+                        state.preview_in_flight = true;
+                        state.last_preview_started_at = Some(now);
+                    }
                     request
                 }
             };
@@ -643,7 +757,10 @@ mod tests {
             preview_receiver,
             store: TestStore::new(1, None),
             preview_concurrency: 1,
+            preview_policy: PreviewPolicy::disabled(),
             active_previews: 0,
+            consecutive_preview_timeouts: 0,
+            preview_backoff_until: None,
             ready_previews: VecDeque::new(),
             sessions: HashMap::from([(
                 "settled".to_string(),
@@ -857,6 +974,88 @@ mod tests {
                 .is_empty()
         );
         worker.shutdown().await?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn preview_cooldown_skips_rapid_back_to_back_captures_for_same_session()
+    -> anyhow::Result<()> {
+        let store = TestStore::new(10, None);
+        let worker = AuditWorker::start_with_policy(
+            store.clone(),
+            16,
+            2,
+            PreviewPolicy {
+                min_interval: Duration::from_secs(60),
+                timeout_threshold: 0,
+                timeout_backoff: Duration::ZERO,
+            },
+        );
+        let preview = BlockingPreview::new();
+        preview.releases.add_permits(10);
+
+        worker
+            .submit(preview_event("s1", "one", preview.clone()))
+            .await?;
+        preview.wait_for_started(1).await;
+        worker
+            .submit(preview_event("s1", "two", preview.clone()))
+            .await?;
+        worker
+            .submit(preview_event("s2", "three", preview.clone()))
+            .await?;
+        preview.wait_for_started(2).await;
+
+        worker.flush_session("s1").await?;
+        worker.flush_session("s2").await?;
+        worker.shutdown().await?;
+
+        assert_eq!(store.tools(), ["one", "two", "three"]);
+        assert_eq!(preview.started_rows(), [1, 3]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn consecutive_preview_timeouts_trigger_global_backoff() -> anyhow::Result<()> {
+        let store = TestStore::new(10, None);
+        let worker = AuditWorker::start_with_policy(
+            store.clone(),
+            16,
+            1,
+            PreviewPolicy {
+                min_interval: Duration::ZERO,
+                timeout_threshold: 2,
+                timeout_backoff: Duration::from_secs(60),
+            },
+        );
+        let attempts = Arc::new(AtomicUsize::new(0));
+        let make_timeout_event = |session: &str, tool: &str| {
+            let attempts = attempts.clone();
+            let mut ev = event(session, tool);
+            ev.preview = Some(Arc::new(move |_, _| {
+                let attempts = attempts.clone();
+                Box::pin(async move {
+                    attempts.fetch_add(1, Ordering::SeqCst);
+                    Err(AppError::Internal(
+                        "session preview capture timed out".to_string(),
+                    ))
+                })
+            }));
+            ev
+        };
+
+        worker.submit(make_timeout_event("s1", "one")).await?;
+        worker.submit(make_timeout_event("s2", "two")).await?;
+        worker.flush_session("s1").await?;
+        worker.flush_session("s2").await?;
+
+        // Backoff is now active; a third session's preview should be skipped without running.
+        worker.submit(make_timeout_event("s3", "three")).await?;
+        worker.flush_session("s3").await?;
+        worker.shutdown().await?;
+
+        assert_eq!(store.tools(), ["one", "two", "three"]);
+        assert_eq!(attempts.load(Ordering::SeqCst), 2);
         Ok(())
     }
 }

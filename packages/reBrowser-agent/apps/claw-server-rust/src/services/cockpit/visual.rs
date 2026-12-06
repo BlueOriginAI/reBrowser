@@ -6,6 +6,7 @@ use crate::{
         browser::BrowserService,
         cockpit::{TabActivityRecord, TabActivityService},
         sessions::{Session, Sessions},
+        tab_dormancy::TabDormancyService,
     },
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -57,6 +58,7 @@ pub struct SessionVisualService {
     session_tabs: Arc<SessionTabLedger>,
     browser: Arc<BrowserService>,
     tab_activity: Arc<TabActivityService>,
+    tab_dormancy: Option<Arc<TabDormancyService>>,
     /// Entries retain the process-wide capture slot until the underlying CDP task resolves, even
     /// after caller timeout, so stuck tasks cannot escape the concurrency bound.
     in_flight: Arc<InFlightCaptures>,
@@ -69,12 +71,14 @@ impl SessionVisualService {
         session_tabs: Arc<SessionTabLedger>,
         browser: Arc<BrowserService>,
         tab_activity: Arc<TabActivityService>,
+        tab_dormancy: Option<Arc<TabDormancyService>>,
     ) -> Arc<Self> {
         Arc::new(Self {
             sessions,
             session_tabs,
             browser,
             tab_activity,
+            tab_dormancy,
             in_flight: Arc::new(InFlightCaptures::default()),
         })
     }
@@ -116,6 +120,11 @@ impl SessionVisualService {
         let Some(candidate) = select_candidate(session_id, &ownership, &pages, &activity) else {
             return Ok(None);
         };
+        if let Some(dormancy) = &self.tab_dormancy
+            && dormancy.is_frozen(PageId(candidate.page_id)).await
+        {
+            return Ok(None);
+        }
         if !self.in_flight.begin(candidate.page_id).await {
             return Ok(None);
         }

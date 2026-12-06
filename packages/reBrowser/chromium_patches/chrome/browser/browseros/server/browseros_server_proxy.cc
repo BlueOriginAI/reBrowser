@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..e66ec726cc6d8c796ecede86b9776402aa632f2e
 --- /dev/null
 +++ b/chrome/browser/browseros/server/browseros_server_proxy.cc
-@@ -0,0 +1,650 @@
+@@ -0,0 +1,652 @@
 +// Copyright 2024 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -44,8 +44,8 @@ index 0000000000000000000000000000000000000000..e66ec726cc6d8c796ecede86b9776402
 +
 +namespace {
 +
-+constexpr int kBackLog = 10;
-+constexpr int kBufferSize = 16 * 1024;
++constexpr int kBackLog = 128;
++constexpr int kBufferSize = 64 * 1024;
 +constexpr char kServiceUnavailableResponse[] =
 +    "HTTP/1.1 503 Service Unavailable\r\n"
 +    "Content-Type: text/plain\r\n"
@@ -128,6 +128,8 @@ index 0000000000000000000000000000000000000000..e66ec726cc6d8c796ecede86b9776402
 +      WriteServiceUnavailableAndClose();
 +      return;
 +    }
++
++    backend_socket_->SetNoDelay(true);
 +
 +    ++pending_writes_;
 +    Pump(client_socket_.get(), backend_socket_.get());

@@ -13,7 +13,7 @@ use std::{
         Arc,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tokio::{
     net::TcpStream,
@@ -52,6 +52,7 @@ pub struct ConnectOptions {
     pub reconnect_delay: Duration,
     pub keepalive_interval: Duration,
     pub keepalive_timeout: Duration,
+    pub keepalive_max_consecutive_failures: u32,
     pub request_timeout: Duration,
     pub connect_max_retries: usize,
     pub reconnect_max_retries: usize,
@@ -78,6 +79,7 @@ impl Default for ConnectOptions {
             reconnect_delay: Duration::from_secs(5),
             keepalive_interval: Duration::from_secs(30),
             keepalive_timeout: Duration::from_secs(10),
+            keepalive_max_consecutive_failures: 3,
             request_timeout: Duration::from_secs(60),
             connect_max_retries: 3,
             reconnect_max_retries: 3,
@@ -102,6 +104,8 @@ struct Inner {
     disconnecting: AtomicBool,
     reconnecting: AtomicBool,
     epoch: AtomicU64,
+    started_at: Instant,
+    last_inbound_ms: AtomicU64,
     last_host: Mutex<Option<String>>,
     reader_task: Mutex<Option<JoinHandle<()>>>,
     keepalive_task: Mutex<Option<JoinHandle<()>>>,
@@ -121,6 +125,8 @@ impl CdpClient {
             disconnecting: AtomicBool::new(false),
             reconnecting: AtomicBool::new(false),
             epoch: AtomicU64::new(0),
+            started_at: Instant::now(),
+            last_inbound_ms: AtomicU64::new(0),
             last_host: Mutex::new(None),
             reader_task: Mutex::new(None),
             keepalive_task: Mutex::new(None),
@@ -302,6 +308,7 @@ fn open_socket(inner: Arc<Inner>) -> BoxFuture<'static, Result<(), CdpError>> {
 
         let (sink, reader) = ws.split();
         *inner.sink.lock().await = Some(sink);
+        record_inbound_activity(&inner);
         inner.connected.store(true, Ordering::SeqCst);
         inner.disconnecting.store(false, Ordering::SeqCst);
         inner.epoch.fetch_add(1, Ordering::SeqCst);
@@ -363,13 +370,21 @@ async fn connect_websocket(url: &Url, connect_timeout: Duration) -> Result<WsStr
 async fn reader_loop(inner: Arc<Inner>, mut reader: WsReader) {
     while let Some(message) = reader.next().await {
         match message {
-            Ok(Message::Text(text)) => handle_text_message(&inner, text.as_str()).await,
-            Ok(Message::Binary(bytes)) => match std::str::from_utf8(&bytes) {
-                Ok(text) => handle_text_message(&inner, text).await,
-                Err(err) => debug!("ignoring non-utf8 CDP binary frame: {err}"),
-            },
+            Ok(Message::Text(text)) => {
+                record_inbound_activity(&inner);
+                handle_text_message(&inner, text.as_str()).await;
+            }
+            Ok(Message::Binary(bytes)) => {
+                record_inbound_activity(&inner);
+                match std::str::from_utf8(&bytes) {
+                    Ok(text) => handle_text_message(&inner, text).await,
+                    Err(err) => debug!("ignoring non-utf8 CDP binary frame: {err}"),
+                }
+            }
             Ok(Message::Close(_)) => break,
-            Ok(Message::Ping(_)) | Ok(Message::Pong(_)) | Ok(Message::Frame(_)) => {}
+            Ok(Message::Ping(_)) | Ok(Message::Pong(_)) | Ok(Message::Frame(_)) => {
+                record_inbound_activity(&inner);
+            }
             Err(err) => {
                 warn!("CDP reader error: {err}");
                 break;
@@ -446,6 +461,18 @@ fn send_targeted(inner: &Inner, event: CdpEvent) -> Option<CdpEvent> {
     }
 }
 
+fn record_inbound_activity(inner: &Inner) {
+    let elapsed = u64::try_from(inner.started_at.elapsed().as_millis()).unwrap_or(u64::MAX);
+    inner.last_inbound_ms.store(elapsed, Ordering::Relaxed);
+}
+
+fn has_recent_inbound_activity(inner: &Inner, window: Duration) -> bool {
+    let now_ms = u64::try_from(inner.started_at.elapsed().as_millis()).unwrap_or(u64::MAX);
+    let last_ms = inner.last_inbound_ms.load(Ordering::Relaxed);
+    let window_ms = u64::try_from(window.as_millis()).unwrap_or(u64::MAX);
+    now_ms.saturating_sub(last_ms) < window_ms
+}
+
 async fn start_keepalive(inner: Arc<Inner>) {
     let mut guard = inner.keepalive_task.lock().await;
     if guard.is_some() {
@@ -453,14 +480,26 @@ async fn start_keepalive(inner: Arc<Inner>) {
     }
     let task_inner = inner.clone();
     let handle = tokio::spawn(async move {
+        let max_failures = task_inner.opts.keepalive_max_consecutive_failures.max(1);
+        let mut consecutive_failures: u32 = 0;
         loop {
             sleep(task_inner.opts.keepalive_interval).await;
             if task_inner.disconnecting.load(Ordering::SeqCst) {
                 break;
             }
             if !task_inner.connected.load(Ordering::SeqCst) {
+                consecutive_failures = 0;
                 continue;
             }
+            // Inbound CDP traffic within the keepalive interval already proves the
+            // WebSocket is live; skip probing Browser.getVersion so busy multi-agent
+            // workloads do not hammer Chromium's UI thread or falsely trip keepalive.
+            if has_recent_inbound_activity(&task_inner, task_inner.opts.keepalive_interval) {
+                consecutive_failures = 0;
+                continue;
+            }
+            let probe_started_ms =
+                u64::try_from(task_inner.started_at.elapsed().as_millis()).unwrap_or(u64::MAX);
             let client = CdpClient {
                 inner: task_inner.clone(),
             };
@@ -474,11 +513,50 @@ async fn start_keepalive(inner: Arc<Inner>) {
                     .await
                     .map_err(|err| CdpError::Transport(err.to_string()))
             };
-            if timeout(task_inner.opts.keepalive_timeout, keepalive)
-                .await
-                .is_err()
-            {
-                mark_connection_lost(task_inner.clone()).await;
+            match timeout(task_inner.opts.keepalive_timeout, keepalive).await {
+                Ok(Ok(())) => {
+                    consecutive_failures = 0;
+                }
+                Ok(Err(
+                    CdpError::Transport(_) | CdpError::NotConnected | CdpError::ConnectionLost,
+                )) => {
+                    consecutive_failures = 0;
+                    mark_connection_lost(task_inner.clone()).await;
+                }
+                Ok(Err(err)) => {
+                    if task_inner.last_inbound_ms.load(Ordering::Relaxed) >= probe_started_ms {
+                        consecutive_failures = 0;
+                        continue;
+                    }
+                    consecutive_failures += 1;
+                    warn!(
+                        consecutive_failures,
+                        max_failures,
+                        "CDP keepalive probe error: {err}"
+                    );
+                    if consecutive_failures >= max_failures {
+                        consecutive_failures = 0;
+                        mark_connection_lost(task_inner.clone()).await;
+                    }
+                }
+                Err(_elapsed) => {
+                    // If any CDP frame arrived while the probe was waiting, the socket is
+                    // still alive and Chromium's UI thread was merely slow to answer.
+                    if task_inner.last_inbound_ms.load(Ordering::Relaxed) >= probe_started_ms {
+                        consecutive_failures = 0;
+                        continue;
+                    }
+                    consecutive_failures += 1;
+                    warn!(
+                        consecutive_failures,
+                        max_failures,
+                        "CDP keepalive probe timed out"
+                    );
+                    if consecutive_failures >= max_failures {
+                        consecutive_failures = 0;
+                        mark_connection_lost(task_inner.clone()).await;
+                    }
+                }
             }
         }
     });
@@ -535,5 +613,45 @@ async fn reject_all_pending(inner: &Arc<Inner>, error: CdpError) {
     let pending = std::mem::take(&mut *inner.pending.lock().await);
     for sender in pending.into_values() {
         let _ = sender.send(Err(error.clone()));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_inner() -> Inner {
+        let (events_tx, _) = broadcast::channel(8);
+        Inner {
+            opts: ConnectOptions::default(),
+            next_id: AtomicU64::new(1),
+            pending: Mutex::new(HashMap::new()),
+            sink: Mutex::new(None),
+            events_tx,
+            targeted: std::sync::Mutex::new(HashMap::new()),
+            connected: AtomicBool::new(true),
+            disconnecting: AtomicBool::new(false),
+            reconnecting: AtomicBool::new(false),
+            epoch: AtomicU64::new(1),
+            started_at: Instant::now(),
+            last_inbound_ms: AtomicU64::new(0),
+            last_host: Mutex::new(None),
+            reader_task: Mutex::new(None),
+            keepalive_task: Mutex::new(None),
+        }
+    }
+
+    #[test]
+    fn recent_inbound_activity_skips_keepalive_window() {
+        let inner = test_inner();
+        record_inbound_activity(&inner);
+        assert!(has_recent_inbound_activity(&inner, Duration::from_secs(30)));
+        assert!(!has_recent_inbound_activity(&inner, Duration::ZERO));
+    }
+
+    #[test]
+    fn default_keepalive_requires_multiple_consecutive_failures() {
+        let opts = ConnectOptions::default();
+        assert_eq!(opts.keepalive_max_consecutive_failures, 3);
     }
 }

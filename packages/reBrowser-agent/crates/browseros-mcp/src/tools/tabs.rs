@@ -50,6 +50,10 @@ struct TabsArgs {
     /// to keep continuing work in the same group; omit it to use your own group.
     #[serde(default, rename = "groupId")]
     group_id: Option<String>,
+    /// Opt-in lite mode for action="new": blocks images, video/audio streams,
+    /// webfonts, and WebGL on this agent tab to reduce CPU/memory for data tasks.
+    #[serde(default)]
+    lite: Option<bool>,
 }
 
 pub fn definition() -> crate::framework::ToolDef {
@@ -121,11 +125,12 @@ fn handler<'a>(
                 )
             }
             TabsAction::New => {
+                let requested_url = args.url.as_deref().unwrap_or("about:blank");
                 let page = ctx
                     .session
                     .pages
                     .new_page(
-                        args.url.as_deref().unwrap_or("about:blank"),
+                        requested_url,
                         NewPageOptions {
                             // Never foreground: focus decisions belong to the user
                             // (cockpit Watch), not to the agent.
@@ -135,6 +140,7 @@ fn handler<'a>(
                                 .group_id
                                 .clone()
                                 .or_else(|| ctx.defaults.default_tab_group_id.clone()),
+                            lite: args.lite,
                         },
                     )
                     .await?;
@@ -157,7 +163,9 @@ fn handler<'a>(
                 response.text(format!("opened page {}", page.0));
                 // Claw-server hooks key ownership/grouping off this "page" field.
                 response.data(json!({ "page": page.0 }));
-                response.include_snapshot(page.0);
+                if !is_blank_url(requested_url) {
+                    response.include_snapshot(page.0);
+                }
                 return Ok(None);
             }
             TabsAction::Close => {
@@ -172,6 +180,11 @@ fn handler<'a>(
     })
 }
 
+fn is_blank_url(url: &str) -> bool {
+    let trimmed = url.trim();
+    trimmed.is_empty() || trimmed.eq_ignore_ascii_case("about:blank")
+}
+
 fn format_page_line(page: &browseros_core::pages::PageInfo) -> String {
     if page.title.is_empty() {
         format!("[{}] {}", page.page_id.0, page.url)
@@ -182,7 +195,7 @@ fn format_page_line(page: &browseros_core::pages::PageInfo) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{DESCRIPTION, TabsAction, TabsArgs};
+    use super::{DESCRIPTION, TabsAction, TabsArgs, is_blank_url};
     use serde_json::json;
 
     /// An agent that no longer holds the id has only the listing to find it in,
@@ -214,6 +227,15 @@ mod tests {
         let plain: TabsArgs = serde_json::from_value(json!({ "action": "new" }))?;
         assert_eq!(plain.group_id, None);
         Ok(())
+    }
+
+    #[test]
+    fn blank_urls_skip_auto_snapshot() {
+        assert!(is_blank_url(""));
+        assert!(is_blank_url("   "));
+        assert!(is_blank_url("about:blank"));
+        assert!(is_blank_url(" ABOUT:BLANK "));
+        assert!(!is_blank_url("https://example.com"));
     }
 
     #[test]

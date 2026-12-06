@@ -153,6 +153,10 @@ impl Session {
         true
     }
 
+    pub async fn has_inflight_dispatch(&self) -> bool {
+        !self.dispatches.lock().await.active.is_empty()
+    }
+
     pub fn request_operator_stop(&self) {
         self.operator_stop_requested.store(true, Ordering::Release);
     }

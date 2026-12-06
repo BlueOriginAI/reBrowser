@@ -52,6 +52,12 @@ pub fn apply(
             context
                 .call
                 .state
+                .tab_dormancy
+                .forget_page(page_id.clone())
+                .await;
+            context
+                .call
+                .state
                 .sessions
                 .ownership()
                 .remove_page(&page_id)

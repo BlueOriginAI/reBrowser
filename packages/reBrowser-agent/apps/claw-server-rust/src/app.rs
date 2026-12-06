@@ -24,6 +24,7 @@ use crate::{
         skill_contributor::SkillContributor,
         skill_runs::SkillRunService,
         skills::SkillService,
+        tab_dormancy::{DormancyPolicy, TabDormancyService},
     },
     storage::JsonStore,
 };
@@ -58,6 +59,7 @@ pub struct AppState {
     pub sessions: Arc<Sessions>,
     pub session_efficiency: Arc<SessionEfficiencyService>,
     pub browser: Arc<BrowserService>,
+    pub tab_dormancy: Arc<TabDormancyService>,
     pub visuals: Arc<SessionVisualService>,
     pub cockpit: Arc<CockpitQuery>,
     pub shutdown: ShutdownHandle,
@@ -159,14 +161,6 @@ impl AppState {
             config.session_sweep_interval,
             analytics_sink,
         );
-        sessions.set_completion_hook(Arc::new({
-            let session_efficiency = session_efficiency.clone();
-            let skill_runs = skill_runs.clone();
-            move |session_id| {
-                skill_runs.spawn_finalize(session_id.clone());
-                let _ = session_efficiency.queue_finalize(session_id);
-            }
-        }));
         let tab_registry = TabRegistry::new(session_tabs.clone());
         let browser =
             BrowserService::new(config.cdp_port, sessions.ownership(), tab_registry.clone());
@@ -178,11 +172,33 @@ impl AppState {
             live_recordings.clone(),
         );
         let tab_activity = Arc::new(TabActivityService::default());
+        let tab_dormancy = TabDormancyService::new(
+            sessions.clone(),
+            session_tabs.clone(),
+            browser.clone(),
+            tab_activity.clone(),
+            DormancyPolicy::from_env(),
+        );
+        sessions.set_completion_hook(Arc::new({
+            let session_efficiency = session_efficiency.clone();
+            let skill_runs = skill_runs.clone();
+            let tab_dormancy = tab_dormancy.clone();
+            move |session_id| {
+                let forget_id = crate::ids::SessionId::new(session_id.clone());
+                let dormancy = tab_dormancy.clone();
+                tokio::spawn(async move {
+                    dormancy.forget_session(&forget_id).await;
+                });
+                skill_runs.spawn_finalize(session_id.clone());
+                let _ = session_efficiency.queue_finalize(session_id);
+            }
+        }));
         let visuals = SessionVisualService::new(
             sessions.clone(),
             session_tabs.clone(),
             browser.clone(),
             tab_activity.clone(),
+            Some(tab_dormancy.clone()),
         );
         let audit_worker = AuditWorker::new(audit_log.clone());
         sessions.set_audit_flush_hook(Arc::new({
@@ -234,6 +250,7 @@ impl AppState {
             sessions,
             session_efficiency,
             browser,
+            tab_dormancy,
             visuals,
             cockpit,
             shutdown: ShutdownHandle::new(),

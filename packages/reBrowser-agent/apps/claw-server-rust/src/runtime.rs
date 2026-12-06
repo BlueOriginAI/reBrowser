@@ -97,6 +97,47 @@ impl AppRuntime {
                 }),
             },
             BackgroundTask {
+                name: "agent tab dormancy sweeper",
+                handle: tokio::spawn({
+                    let state = state.clone();
+                    let cancel = shutdown.child_token();
+                    async move {
+                        if !state.tab_dormancy.is_enabled() {
+                            return;
+                        }
+                        let mut ticker = tokio::time::interval(
+                            crate::services::tab_dormancy::DORMANCY_SWEEP_INTERVAL,
+                        );
+                        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                        loop {
+                            tokio::select! {
+                                () = cancel.cancelled() => return,
+                                _ = ticker.tick() => {
+                                    match state.tab_dormancy.tick(crate::clock::now_epoch_ms()).await {
+                                        Ok(stats)
+                                            if stats.unfocused > 0
+                                                || stats.frozen > 0
+                                                || stats.woke_active > 0 =>
+                                        {
+                                            tracing::debug!(
+                                                unfocused = stats.unfocused,
+                                                frozen = stats.frozen,
+                                                woke_active = stats.woke_active,
+                                                "updated idle agent tab dormancy"
+                                            );
+                                        }
+                                        Ok(_) => {}
+                                        Err(error) => {
+                                            warn!(error = %error, "agent tab dormancy tick failed");
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }),
+            },
+            BackgroundTask {
                 name: "audit retention sweeper",
                 handle: tokio::spawn({
                     let state = state.clone();

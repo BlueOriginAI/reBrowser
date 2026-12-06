@@ -278,6 +278,7 @@ async fn dispatch_tool_call_with(
     let result = if let Some(rejection) = run_guards(&call, guards).await {
         Ok(rejection)
     } else {
+        call.state.tab_dormancy.wake_session(&call.session_id).await;
         if ARBITRARY_SCRIPT_TOOLS.contains(&call.tool().name) {
             warn!(
                 tool = call.tool().name,

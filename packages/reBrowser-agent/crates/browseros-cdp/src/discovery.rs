@@ -22,12 +22,13 @@ pub async fn discover_websocket_url(
         .map_err(|err| CdpError::Discovery(err.to_string()))?;
 
     let hosts = candidate_hosts(opts.host.as_deref(), last_successful_host.as_deref());
-    let mut last_error = None;
+    let mut errors = Vec::new();
     for attempt in 0..opts.connect_max_retries {
+        errors.clear();
         for host in &hosts {
             match try_discover(&client, opts.port, host, opts.connect_timeout).await {
                 Ok(url) => return Ok((url, (*host).to_string())),
-                Err(err) => last_error = Some(err),
+                Err(err) => errors.push(format!("{host}: {err}")),
             }
         }
         if attempt + 1 < opts.connect_max_retries {
@@ -35,7 +36,11 @@ pub async fn discover_websocket_url(
         }
     }
 
-    Err(last_error.unwrap_or_else(|| CdpError::Discovery("no loopback hosts to try".to_string())))
+    Err(if errors.is_empty() {
+        CdpError::Discovery("no loopback hosts to try".to_string())
+    } else {
+        CdpError::Discovery(errors.join("; "))
+    })
 }
 
 async fn try_discover(
