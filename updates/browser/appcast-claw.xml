@@ -7,40 +7,32 @@
     <language>en</language>
 
     <item>
-      <title>reBrowser 0.1.15</title>
+      <title>reBrowser 0.1.16</title>
       <description sparkle:format="plain-text">适用于 Apple Silicon Mac。打开 DMG，将 reBrowser 拖入「应用程序」。
 
-- **按需轻量录制与 Replay 磁盘治理**：
-  - `rrweb` 会话录制改为按需启用（仅当后端 `/api/v1/recordings/active-tabs` 与 SSE `/api/v1/recordings/watch` 通知标签页归属活动 Agent 时注入/启停，配合 `slimDOMOptions` 与关闭字体/图片内联），普通浏览零额外内存与 DOM 监听开销；
-  - Replay 录制流升级为多段追加 gzip 压缩（`.ndjson.gz`，保留旧 `.ndjson` 只读兼容）、单流默认上限 `10 MiB`（`CLAW_MAX_RECORDING_STREAM_BYTES`），审计 + 录制存储总预算默认 `1 GiB`（`CLAW_AUDIT_MAX_BYTES`，自动淘汰最旧非永久会话）。
-- **审计截图降噪与脚本限频**：
-  - 跳过 `snapshot`、`evaluate`、`read`、`grep`、`wait`、`tabs list/close` 等只读 MCP 工具的冗余审计截图；
-  - `run` 脚本内部工具调用同步过滤只读原语并增加 `3s` 预览冷却节流，降低高频脚本执行时的渲染进程抢占与 CPU 飙升。
-- **默认标签休眠冻结、CDP 按页分离与加速会话回收**：
-  - 开启默认 Level 2 标签冻结（闲置 `120s`，`CLAW_TAB_FREEZE_MS`）与冻结后默认分离 CDP 会话（`CLAW_TAB_DETACH_ON_FREEZE`），并支持会话结束或隐藏/最小化窗口孤立标签清理后自动唤醒用户激活标签；
-  - 按页粒度调度（`DispatchScope` / `wake_page`）仅唤醒本次调用目标页，保持同会话兄弟标签休眠，默认闲置会话保留缩短至 `15` 分钟。
-- **Cockpit 驾驶舱资源节流与日志收敛**：
-  - 移除 Cockpit 后台无条件轮询，支持页面不可见暂停（`visibilitychange`）与视口可见性感知（`IntersectionObserver`）；
-  - 实时 `rrweb` Replayer 并发上限限制为 `2` 路（超出自动降级为 `MiniScreencast`），并放宽次要统计轮询周期；
-  - 降噪预期 `GET /mcp` / `GET /.well-known/*` `404` 探针日志级别（保留 HTTP 404），启动清理超过 7 天的 `claw-server.log.*` 与 `run-failures.log.*`。
+- **全量 MCP 工具注解显式对齐（免重复审批弹窗）**：
+  - 在 Rust（`crates/browseros-mcp`）与 TypeScript（`packages/browser-mcp`）双端为全部 17 个浏览器 MCP 工具显式补齐 `destructiveHint: false` 与准确的 `readOnlyHint` 声明（连同 `name_session`、`save_skill`、`mark_skill_run` 共计 20 个工具全量显式声明 `destructiveHint: false`）：
+    - 8 个只读与查询类工具（`readOnlyHint: true, destructiveHint: false`）：`history`、`snapshot`、`diff`、`read`、`grep`、`screenshot`、`pdf`、`wait`；
+    - 9 个状态操作与开放世界工具（`readOnlyHint: false, destructiveHint: false, openWorldHint: true`）：`tabs`、`tab_groups`、`windows`、`navigate`、`act`、`download`、`upload`、`evaluate`、`run`；
+  - 新增 Rust 与 TypeScript 单元测试，在每次构建时锁定全部工具序列化的 `annotations.destructiveHint`、`readOnlyHint` 与 `openWorldHint` 契约。
 
 构建与验证信息：
-- 版本：`0.1.15`（Chromium `151.0.8163.137` / Rust 后端 `0.0.65` / 内置扩展 `0.2.44`）
+- 版本：`0.1.16`（Chromium `151.0.8163.137` / Rust 后端 `0.0.66` / 内置扩展 `0.2.44`）
 - 架构：`macOS arm64`
-- 源码提交：`42738b51dda647096fa25813fee05eca41f31650`
+- 源码提交：`c58b5dd997607cf3569a4f2f72efcad102b6afc8`
 - 签名团队：`Developer ID Application: Cailai Lin (F2VPRQXFH4)`
-- App 公证：`e49e7691-5fe2-4edf-b527-94709d4d707d`（Accepted &amp; Stapled）
-- DMG 公证：`5d1399c4-b7fa-4c79-beed-3375f9748dcb`（Accepted &amp; Stapled）
-- DMG SHA256：`be482821af90ae9b81d2d1ea6c8aa333490acbd4965f467fcc5dd401f00632d9`
+- App 公证：`1242f1f0-2a4f-445c-9ea7-3aa50cee2684`（Accepted &amp; Stapled）
+- DMG 公证：`ab549f7f-b196-435f-837c-3cecbc178f62`（Accepted &amp; Stapled）
+- DMG SHA256：`6a19f2aead857f94f4a5e72bf5af0233cc61c1f3b851c97bc42f5a01033f2605`
 - 完整校验值与来源清单见 `SHA256SUMS` 与 `SOURCE.json`。</description>
-      <sparkle:version>10000.0.1.15.0</sparkle:version>
-      <sparkle:shortVersionString>0.1.15</sparkle:shortVersionString>
-      <pubDate>Mon, 07 Dec 2026 16:34:49 +0000</pubDate>
+      <sparkle:version>10000.0.1.16.0</sparkle:version>
+      <sparkle:shortVersionString>0.1.16</sparkle:shortVersionString>
+      <pubDate>Mon, 07 Dec 2026 20:31:28 +0000</pubDate>
       <link>https://rebrowser.remocode.cc/</link>
       <enclosure
-        url="https://github.com/BlueOriginAI/reBrowser/releases/download/v0.1.15/reBrowser-0.1.15-macos-arm64.dmg"
-        sparkle:edSignature="zf92ZhsAzqXyLZ71ZSdjT+DJVhxE8lg9bBH2FeBdv7EkR0SPZxdXQVDNhGolfor2c0FPuVA6hxpHXVokY2GEAQ=="
-        length="218073031"
+        url="https://github.com/BlueOriginAI/reBrowser/releases/download/v0.1.16/reBrowser-0.1.16-macos-arm64.dmg"
+        sparkle:edSignature="dA87hhLYWFkxF0IOtYwxsmS0YNFm3SAClJqiX/ZHCa8K7k/iTi04V6g+sjSMaFnlNs88qH9kvSLxm8O5FkdkCA=="
+        length="218067505"
         type="application/octet-stream" />
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
     </item>
