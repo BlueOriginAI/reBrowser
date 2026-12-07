@@ -5,6 +5,12 @@ use crate::{
 };
 use std::sync::Arc;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IngestOutcome {
+    pub accepted: bool,
+    pub capped: bool,
+}
+
 pub struct RecordingIngestService {
     recordings: Arc<RecordingStore>,
     browser: Arc<BrowserService>,
@@ -34,7 +40,7 @@ impl RecordingIngestService {
         events: &[RecordingEventInput],
         batch_id: &str,
         has_gap: bool,
-    ) -> AppResult<bool> {
+    ) -> AppResult<IngestOutcome> {
         let session = self.browser.session().await;
         let target_id = self
             .tabs
@@ -62,6 +68,9 @@ impl RecordingIngestService {
                 .publish(document_id, committed_len, Arc::from(events))
                 .await;
         }
-        Ok(outcome.accepted)
+        Ok(IngestOutcome {
+            accepted: outcome.accepted,
+            capped: outcome.capped,
+        })
     }
 }

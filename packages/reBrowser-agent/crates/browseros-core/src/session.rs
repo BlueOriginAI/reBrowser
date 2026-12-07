@@ -221,6 +221,29 @@ impl BrowserSession {
         self.connection.is_connected()
     }
 
+    pub async fn detach_page(&self, page_id: PageId) -> Result<bool, CoreError> {
+        let Some(session_id) = self.pages.detach_page(page_id).await? else {
+            return Ok(false);
+        };
+        self.page_signals.detach_session(&session_id);
+        Ok(true)
+    }
+
+    pub async fn freeze_page(
+        &self,
+        page_id: PageId,
+        detach_after: bool,
+    ) -> Result<bool, CoreError> {
+        let (froze, detached_session) = self
+            .pages
+            .freeze_page_with_detached(page_id, detach_after)
+            .await?;
+        if let Some(session_id) = detached_session {
+            self.page_signals.detach_session(&session_id);
+        }
+        Ok(froze)
+    }
+
     pub async fn dispose(&self) {}
 
     fn spawn_detach_listener(session: Arc<Self>) {

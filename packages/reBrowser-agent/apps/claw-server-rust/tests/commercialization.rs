@@ -89,7 +89,9 @@ async fn verified_skills_catalog_enforces_login_and_pro_gating() -> anyhow::Resu
     // 1. Catalog is publicly readable with the 5 seeded verified skills.
     let (status, catalog) = request(router, "GET", "/api/v1/skills/catalog", None).await?;
     assert_eq!(status, StatusCode::OK);
-    let items = catalog["items"].as_array().ok_or_else(|| anyhow::anyhow!("missing items"))?;
+    let items = catalog["items"]
+        .as_array()
+        .ok_or_else(|| anyhow::anyhow!("missing items"))?;
     assert_eq!(items.len(), 5);
     assert!(items.iter().all(|item| item["installed"] == false));
 
@@ -359,8 +361,8 @@ async fn cross_device_reroute_forwards_calls_and_materializes_binary_files() -> 
                                     })).collect::<Vec<_>>()
                                 });
                                 for peer_tx in peers.lock().await.values() {
-                                    let _ = peer_tx
-                                        .send(Message::Text(snapshot.to_string().into()));
+                                    let _ =
+                                        peer_tx.send(Message::Text(snapshot.to_string().into()));
                                 }
                             }
                         }
@@ -431,22 +433,25 @@ async fn cross_device_reroute_forwards_calls_and_materializes_binary_files() -> 
     let remote_png = remote_png_dir.join("shot.png");
     tokio::fs::write(&remote_png, b"\x89PNG-REMOTE-PAYLOAD").await?;
     let remote_png_for_closure = remote_png.clone();
-    app_b.state.reroute.set_tool_executor(Arc::new(move |_req, _cancel| {
-        let path = remote_png_for_closure.clone();
-        Box::pin(async move {
-            Ok(RemoteToolOutput {
-                result_json: json!({
-                    "content": [{
-                        "type": "text",
-                        "text": format!("Saved screenshot to {}", path.display())
-                    }],
-                    "isError": false
-                }),
-                is_error: false,
-                attachment_paths: vec![path],
+    app_b
+        .state
+        .reroute
+        .set_tool_executor(Arc::new(move |_req, _cancel| {
+            let path = remote_png_for_closure.clone();
+            Box::pin(async move {
+                Ok(RemoteToolOutput {
+                    result_json: json!({
+                        "content": [{
+                            "type": "text",
+                            "text": format!("Saved screenshot to {}", path.display())
+                        }],
+                        "isError": false
+                    }),
+                    is_error: false,
+                    attachment_paths: vec![path],
+                })
             })
-        })
-    }));
+        }));
 
     app_a
         .state
@@ -464,10 +469,7 @@ async fn cross_device_reroute_forwards_calls_and_materializes_binary_files() -> 
         request(&app_a.router, "GET", "/api/v1/reroute/state", None).await?;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(reroute_state["relayConnected"], true);
-    assert_eq!(
-        reroute_state["devices"].as_array().map(Vec::len),
-        Some(2)
-    );
+    assert_eq!(reroute_state["devices"].as_array().map(Vec::len), Some(2));
 
     let (status, updated) = request(
         &app_a.router,

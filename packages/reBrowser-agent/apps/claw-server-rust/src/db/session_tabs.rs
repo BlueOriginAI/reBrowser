@@ -18,13 +18,22 @@ use sea_orm::{
     TransactionTrait,
     sea_query::Expr,
 };
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{broadcast, mpsc, oneshot};
 use tracing::warn;
+
+const RECORDING_EVENTS_CAPACITY: usize = 128;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TabRecordingEvent {
+    Start(i64),
+    Stop(i64),
+}
 
 #[derive(Clone)]
 pub struct SessionTabLedger {
     db: Database,
     claim_writes: mpsc::UnboundedSender<ClaimWrite>,
+    recording_events: broadcast::Sender<TabRecordingEvent>,
 }
 
 #[cfg(test)]
@@ -105,8 +114,21 @@ struct TabOwnershipCounts {
 impl SessionTabLedger {
     pub fn new(db: Database) -> Self {
         let (claim_writes, receiver) = mpsc::unbounded_channel();
-        tokio::spawn(run_claim_writes(db.clone(), receiver));
-        Self { db, claim_writes }
+        let (recording_events, _) = broadcast::channel(RECORDING_EVENTS_CAPACITY);
+        tokio::spawn(run_claim_writes(
+            db.clone(),
+            receiver,
+            recording_events.clone(),
+        ));
+        Self {
+            db,
+            claim_writes,
+            recording_events,
+        }
+    }
+
+    pub fn subscribe_recording_events(&self) -> broadcast::Receiver<TabRecordingEvent> {
+        self.recording_events.subscribe()
     }
 
     #[cfg(test)]
@@ -361,6 +383,32 @@ impl SessionTabLedger {
             .is_some())
     }
 
+    /// Distinct Chrome tab ids that currently have at least one open agent claim.
+    pub async fn list_all_open_tab_ids(&self) -> AppResult<Vec<i64>> {
+        let rows = OrphanedTabId::find_by_statement(Statement::from_string(
+            DbBackend::Sqlite,
+            "SELECT DISTINCT tab_id FROM session_tabs WHERE released_at IS NULL ORDER BY tab_id ASC",
+        ))
+        .all(self.db.connection())
+        .await?;
+        Ok(rows.into_iter().map(|row| row.tab_id).collect())
+    }
+
+    /// All Chrome tab ids that were agent-owned and currently have zero open claims,
+    /// regardless of whether the cleanup grace window has elapsed yet.
+    pub async fn list_released_owned_tabs(&self) -> AppResult<Vec<i64>> {
+        let rows = OrphanedTabId::find_by_statement(Statement::from_string(
+            DbBackend::Sqlite,
+            "SELECT tab_id \
+               FROM session_tabs \
+              GROUP BY tab_id \
+             HAVING SUM(CASE WHEN released_at IS NULL THEN 1 ELSE 0 END) = 0",
+        ))
+        .all(self.db.connection())
+        .await?;
+        Ok(rows.into_iter().map(|row| row.tab_id).collect())
+    }
+
     /// Whether the recorder for this Chrome tab should stop: the tab was
     /// agent-owned but its ownership has fully ended (a row exists and none is
     /// open). A tab with no row yet (its claim is still landing) or an open row
@@ -381,7 +429,11 @@ impl SessionTabLedger {
     }
 }
 
-async fn run_claim_writes(db: Database, mut receiver: mpsc::UnboundedReceiver<ClaimWrite>) {
+async fn run_claim_writes(
+    db: Database,
+    mut receiver: mpsc::UnboundedReceiver<ClaimWrite>,
+    recording_events: broadcast::Sender<TabRecordingEvent>,
+) {
     while let Some(write) = receiver.recv().await {
         let write = match write {
             ClaimWrite::Flush(done) => {
@@ -414,9 +466,24 @@ async fn run_claim_writes(db: Database, mut receiver: mpsc::UnboundedReceiver<Cl
             ClaimWrite::ReleaseSession {
                 session_id,
                 released_at,
-            } => release_claims_for_session(db.connection(), session_id, *released_at)
-                .await
-                .map(|_| ()),
+            } => {
+                let session_open_tabs = open_tab_ids_for_session(db.connection(), session_id)
+                    .await
+                    .unwrap_or_default();
+                let outcome =
+                    release_claims_for_session(db.connection(), session_id, *released_at).await;
+                if outcome.is_ok() {
+                    for tab_id in session_open_tabs {
+                        if !open_owner_exists_conn(db.connection(), tab_id)
+                            .await
+                            .unwrap_or(true)
+                        {
+                            let _ = recording_events.send(TabRecordingEvent::Stop(tab_id));
+                        }
+                    }
+                }
+                outcome.map(|_| ())
+            }
             ClaimWrite::ReleaseTarget { target_id } => {
                 release_claims_for_target(db.connection(), target_id)
                     .await
@@ -428,43 +495,86 @@ async fn run_claim_writes(db: Database, mut receiver: mpsc::UnboundedReceiver<Cl
                 session_id,
                 agent_id,
                 claimed_at,
-            } => claim_tab_for_session(
-                db.connection(),
-                *tab_id,
-                opened_target_id.as_deref(),
-                session_id,
-                agent_id,
-                *claimed_at,
-            )
-            .await
-            .map(|_| ()),
+            } => {
+                let outcome = claim_tab_for_session(
+                    db.connection(),
+                    *tab_id,
+                    opened_target_id.as_deref(),
+                    session_id,
+                    agent_id,
+                    *claimed_at,
+                )
+                .await;
+                if outcome.is_ok() {
+                    let _ = recording_events.send(TabRecordingEvent::Start(*tab_id));
+                }
+                outcome.map(|_| ())
+            }
             ClaimWrite::InheritTab {
                 opener_tab_id,
                 tab_id,
                 opened_target_id,
                 claimed_at,
-            } => inherit_tab_ownership(
-                db.connection(),
-                *opener_tab_id,
-                *tab_id,
-                opened_target_id,
-                *claimed_at,
-            )
-            .await
-            .map(|_| ()),
+            } => {
+                let outcome = inherit_tab_ownership(
+                    db.connection(),
+                    *opener_tab_id,
+                    *tab_id,
+                    opened_target_id,
+                    *claimed_at,
+                )
+                .await;
+                if let Ok(Some(_)) = outcome {
+                    let _ = recording_events.send(TabRecordingEvent::Start(*tab_id));
+                }
+                outcome.map(|_| ())
+            }
             ClaimWrite::ReleaseTabForSession {
                 tab_id,
                 session_id,
                 released_at,
-            } => release_tab_for_session(db.connection(), *tab_id, session_id, *released_at)
-                .await
-                .map(|_| ()),
+            } => {
+                let outcome =
+                    release_tab_for_session(db.connection(), *tab_id, session_id, *released_at)
+                        .await;
+                if outcome.as_ref().is_ok_and(|rows| *rows > 0)
+                    && !open_owner_exists_conn(db.connection(), *tab_id)
+                        .await
+                        .unwrap_or(true)
+                {
+                    let _ = recording_events.send(TabRecordingEvent::Stop(*tab_id));
+                }
+                outcome.map(|_| ())
+            }
             ClaimWrite::Flush(_) => unreachable!(),
         };
         if let Err(error) = result {
             warn!(write = ?write, error = %error, "claim write failed");
         }
     }
+}
+
+async fn open_owner_exists_conn(db: &sea_orm::DatabaseConnection, tab_id: i64) -> AppResult<bool> {
+    Ok(SessionTabs::find()
+        .filter(session_tabs::Column::TabId.eq(tab_id))
+        .filter(session_tabs::Column::ReleasedAt.is_null())
+        .one(db)
+        .await?
+        .is_some())
+}
+
+async fn open_tab_ids_for_session(
+    db: &sea_orm::DatabaseConnection,
+    session_id: &str,
+) -> AppResult<Vec<i64>> {
+    let rows = OrphanedTabId::find_by_statement(Statement::from_sql_and_values(
+        DbBackend::Sqlite,
+        "SELECT DISTINCT tab_id FROM session_tabs WHERE session_id = ? AND released_at IS NULL",
+        [session_id.into()],
+    ))
+    .all(db)
+    .await?;
+    Ok(rows.into_iter().map(|row| row.tab_id).collect())
 }
 
 async fn claim_target_for_session(
@@ -620,7 +730,7 @@ async fn release_claims_for_target(
 
 #[cfg(test)]
 mod tests {
-    use super::{ClaimWrite, SessionTabLedger};
+    use super::{ClaimWrite, SessionTabLedger, TabRecordingEvent};
     use crate::db::{
         DATABASE_FILENAME, Database,
         entities::prelude::{SessionTabs, TabClaims},
@@ -813,6 +923,39 @@ mod tests {
         });
         ledger.drain_writes().await;
         assert!(ledger.tab_recording_should_stop(32).await?);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn broadcasts_start_stop_recording_events_and_lists_open_and_released_tabs()
+    -> anyhow::Result<()> {
+        let dir = tempdir()?;
+        let ledger =
+            SessionTabLedger::new(Database::open(dir.path().join(DATABASE_FILENAME)).await?);
+        let mut rx = ledger.subscribe_recording_events();
+
+        ledger.enqueue_claim_tab_for_session(41, None, "s1".to_string(), "a1".to_string(), 10);
+        ledger.enqueue_inherit_tab_ownership(41, 42, "target-42".to_string(), 11);
+        ledger.drain_writes().await;
+
+        assert_eq!(rx.recv().await?, TabRecordingEvent::Start(41));
+        assert_eq!(rx.recv().await?, TabRecordingEvent::Start(42));
+        assert_eq!(ledger.list_all_open_tab_ids().await?, vec![41, 42]);
+        assert!(ledger.list_released_owned_tabs().await?.is_empty());
+
+        ledger.enqueue_release_claims_for_session("s1".to_string());
+        ledger.drain_writes().await;
+
+        let mut stops = vec![rx.recv().await?, rx.recv().await?];
+        stops.sort_by_key(|event| match event {
+            TabRecordingEvent::Start(id) | TabRecordingEvent::Stop(id) => *id,
+        });
+        assert_eq!(
+            stops,
+            vec![TabRecordingEvent::Stop(41), TabRecordingEvent::Stop(42)]
+        );
+        assert!(ledger.list_all_open_tab_ids().await?.is_empty());
+        assert_eq!(ledger.list_released_owned_tabs().await?, vec![41, 42]);
         Ok(())
     }
 }

@@ -486,7 +486,7 @@ dependencies = [
 
 [[package]]
 name = "claw-server-rust"
-version = "0.0.64"
+version = "0.0.65"
 dependencies = [
  "anyhow",
  "axum",
@@ -496,6 +496,7 @@ dependencies = [
  "browseros-mcp",
  "clap",
  "claw-api",
+ "flate2",
  "futures-util",
  "harness-integrations",
  "os_info",

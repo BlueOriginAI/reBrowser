@@ -33,9 +33,24 @@ pub struct Session {
     last_activity: Mutex<Instant>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DispatchScope {
+    /// Treats all pages of the session as busy (default for `try_register_dispatch` / tests).
+    AllPages,
+    /// Non-page-scoped tool (e.g. `tabs list`, `tabs new`, `windows`, `name_session`).
+    NoPages,
+    /// Specific page(s) targeted by a granular tool or dynamically touched/created by `run`.
+    Pages(BTreeSet<u32>),
+}
+
+struct ActiveDispatch {
+    token: CancellationToken,
+    scope: DispatchScope,
+}
+
 struct DispatchState {
     accepting: bool,
-    active: BTreeMap<DispatchId, CancellationToken>,
+    active: BTreeMap<DispatchId, ActiveDispatch>,
     pending_operator_audits: BTreeSet<DispatchId>,
 }
 
@@ -144,17 +159,51 @@ impl Session {
         dispatch_id: DispatchId,
         token: CancellationToken,
     ) -> bool {
+        self.try_register_dispatch_with_scope(dispatch_id, token, DispatchScope::AllPages)
+            .await
+    }
+
+    pub async fn try_register_dispatch_with_scope(
+        &self,
+        dispatch_id: DispatchId,
+        token: CancellationToken,
+        scope: DispatchScope,
+    ) -> bool {
         let mut state = self.dispatches.lock().await;
         if !state.accepting {
             token.cancel();
             return false;
         }
-        state.active.insert(dispatch_id, token);
+        state
+            .active
+            .insert(dispatch_id, ActiveDispatch { token, scope });
         true
+    }
+
+    pub async fn mark_dispatch_page(&self, dispatch_id: &DispatchId, page_id: u32) {
+        let mut state = self.dispatches.lock().await;
+        if let Some(dispatch) = state.active.get_mut(dispatch_id)
+            && let DispatchScope::Pages(pages) = &mut dispatch.scope
+        {
+            pages.insert(page_id);
+        }
     }
 
     pub async fn has_inflight_dispatch(&self) -> bool {
         !self.dispatches.lock().await.active.is_empty()
+    }
+
+    pub async fn has_inflight_dispatch_for_page(&self, page_id: u32) -> bool {
+        self.dispatches
+            .lock()
+            .await
+            .active
+            .values()
+            .any(|dispatch| match &dispatch.scope {
+                DispatchScope::AllPages => true,
+                DispatchScope::NoPages => false,
+                DispatchScope::Pages(pages) => pages.contains(&page_id),
+            })
     }
 
     pub fn request_operator_stop(&self) {
@@ -222,7 +271,11 @@ impl Session {
         let tokens = {
             let mut state = self.dispatches.lock().await;
             state.accepting = false;
-            state.active.values().cloned().collect::<Vec<_>>()
+            state
+                .active
+                .values()
+                .map(|dispatch| dispatch.token.clone())
+                .collect::<Vec<_>>()
         };
         for token in &tokens {
             token.cancel();
@@ -377,5 +430,55 @@ mod tests {
                 .await
                 .is_empty()
         );
+    }
+
+    #[tokio::test]
+    async fn dispatch_scope_tracks_per_page_busy_state() {
+        use super::DispatchScope;
+        use std::collections::BTreeSet;
+
+        let session = test_session("session-scope");
+
+        let no_page_id = DispatchId::new();
+        assert!(
+            session
+                .try_register_dispatch_with_scope(
+                    no_page_id.clone(),
+                    CancellationToken::new(),
+                    DispatchScope::NoPages,
+                )
+                .await
+        );
+        assert!(session.has_inflight_dispatch().await);
+        assert!(!session.has_inflight_dispatch_for_page(1).await);
+        session.finish_dispatch(&no_page_id).await;
+
+        let scoped_id = DispatchId::new();
+        assert!(
+            session
+                .try_register_dispatch_with_scope(
+                    scoped_id.clone(),
+                    CancellationToken::new(),
+                    DispatchScope::Pages(BTreeSet::from([2])),
+                )
+                .await
+        );
+        assert!(!session.has_inflight_dispatch_for_page(1).await);
+        assert!(session.has_inflight_dispatch_for_page(2).await);
+
+        session.mark_dispatch_page(&scoped_id, 3).await;
+        assert!(session.has_inflight_dispatch_for_page(3).await);
+        assert!(!session.has_inflight_dispatch_for_page(1).await);
+        session.finish_dispatch(&scoped_id).await;
+        assert!(!session.has_inflight_dispatch_for_page(2).await);
+
+        let all_id = DispatchId::new();
+        assert!(
+            session
+                .try_register_dispatch(all_id.clone(), CancellationToken::new())
+                .await
+        );
+        assert!(session.has_inflight_dispatch_for_page(1).await);
+        assert!(session.has_inflight_dispatch_for_page(99).await);
     }
 }

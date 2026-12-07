@@ -1954,6 +1954,26 @@ impl AuditLog {
             .collect())
     }
 
+    /// Completed (non-live) session ids ordered oldest-first by completion/start time,
+    /// used when enforcing the audit disk budget.
+    pub async fn oldest_completed_sessions(&self, limit: u64) -> AppResult<Vec<String>> {
+        let limit_i64 = i64::try_from(limit).unwrap_or(i64::MAX);
+        let statement = Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "SELECT session_id FROM tasks \
+              WHERE status != 'live' AND ended_at IS NOT NULL \
+              ORDER BY COALESCE(ended_at, started_at) ASC, session_id ASC \
+              LIMIT ?",
+            [limit_i64.into()],
+        );
+        Ok(SessionIdRow::find_by_statement(statement)
+            .all(self.db.connection())
+            .await?
+            .into_iter()
+            .map(|row| row.session_id)
+            .collect())
+    }
+
     /// `(session_id, dispatch_id)` for every dispatch in `session_ids` carrying
     /// a screenshot. The dispatch id is the screenshot id on disk.
     pub async fn screenshot_dispatches_for_sessions(

@@ -11,8 +11,9 @@ use std::{
 const DEFAULT_SERVER_PORT: u16 = 9200;
 const DEFAULT_CDP_PORT: u16 = 49337;
 const DEFAULT_SESSION_IDLE_MS: u64 = 30 * 60 * 1000;
-// Retain results so users can inspect agent-opened tabs and browser-side work can settle.
-const DEFAULT_SESSION_RETENTION_MS: u64 = 60 * 60 * 1000;
+// Retain results long enough for users to inspect finished agent tabs without
+// piling up idle SPA renderers on constrained memory machines.
+const DEFAULT_SESSION_RETENTION_MS: u64 = 15 * 60 * 1000;
 const DEFAULT_SESSION_SWEEP_INTERVAL_MS: u64 = 60 * 1000;
 const DEFAULT_REPLAY_RETENTION_DAYS: u64 = 7;
 const BROWSERCLAW_DIR_NAME: &str = ".browserclaw";
@@ -431,14 +432,14 @@ mod tests {
                 "garbage",
                 "-500",
                 Duration::from_secs(30 * 60),
-                Duration::from_millis(3_600_000),
+                Duration::from_millis(900_000),
                 Duration::from_millis(60_000),
             ),
             (
                 "0",
                 "0x10",
                 Duration::from_secs(30 * 60),
-                Duration::from_millis(3_600_000),
+                Duration::from_millis(900_000),
                 Duration::from_millis(60_000),
             ),
             // Number.parseInt parity: integer prefix wins, trailing garbage
@@ -480,7 +481,7 @@ mod tests {
             &ConfigEnv::with_vars(BTreeMap::new(), home.clone()),
         )?;
         assert_eq!(cfg.session_idle, Duration::from_secs(30 * 60));
-        assert_eq!(cfg.session_retention, Duration::from_millis(3_600_000));
+        assert_eq!(cfg.session_retention, Duration::from_millis(900_000));
         assert_eq!(cfg.session_sweep_interval, Duration::from_millis(60_000));
         Ok(())
     }

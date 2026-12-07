@@ -73,10 +73,27 @@ function SessionLivePreview({
     isDocumentVisible,
     () => false,
   )
+  const [inViewport, setInViewport] = useState(
+    () => typeof IntersectionObserver === 'undefined',
+  )
 
   useEffect(() => {
     const mount = mountRef.current
-    if (!mount || baseUrl === null || !visible) return
+    if (!mount || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0]
+        if (entry) setInViewport(entry.isIntersecting)
+      },
+      { threshold: 0.01 },
+    )
+    observer.observe(mount)
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    const mount = mountRef.current
+    if (!mount || baseUrl === null || !visible || !inViewport) return
 
     const query =
       browserTabId === undefined ? '' : `?browserTabId=${browserTabId}`
@@ -174,7 +191,7 @@ function SessionLivePreview({
       source.close()
       teardown()
     }
-  }, [baseUrl, sessionId, browserTabId, visible])
+  }, [baseUrl, sessionId, browserTabId, visible, inViewport])
 
   return (
     <div

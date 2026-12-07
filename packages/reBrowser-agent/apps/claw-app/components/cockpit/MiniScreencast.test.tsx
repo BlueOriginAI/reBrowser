@@ -200,4 +200,49 @@ describe('MiniScreencast', () => {
     expect(container.querySelector('[data-preview-url]')).toBeNull()
     expect(container.textContent).toContain('second.example')
   })
+
+  it('pauses interval polling while hidden and resumes when visible', async () => {
+    let visibility: DocumentVisibilityState = 'visible'
+    let intervalCount = 0
+    let clearCount = 0
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibility,
+    })
+    Object.defineProperties(window, {
+      setInterval: {
+        configurable: true,
+        value: (callback: () => void) => {
+          intervalCount += 1
+          refreshPreview = callback
+          return intervalCount
+        },
+      },
+      clearInterval: {
+        configurable: true,
+        value: () => {
+          clearCount += 1
+        },
+      },
+    })
+
+    await act(async () => {
+      root.render(<MiniScreencast site="example.com" sessionId="session-vis" />)
+    })
+    expect(intervalCount).toBe(1)
+
+    await act(async () => {
+      visibility = 'hidden'
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(clearCount).toBe(1)
+    expect(intervalCount).toBe(1)
+
+    previewNow = 500
+    await act(async () => {
+      visibility = 'visible'
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(intervalCount).toBe(2)
+  })
 })

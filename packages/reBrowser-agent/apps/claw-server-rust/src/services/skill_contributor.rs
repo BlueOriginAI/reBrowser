@@ -7,7 +7,11 @@ use crate::{
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::{net::IpAddr, path::PathBuf, sync::{Arc, LazyLock}};
+use std::{
+    net::IpAddr,
+    path::PathBuf,
+    sync::{Arc, LazyLock},
+};
 use tracing::warn;
 
 const MINIMUM_CLEAN_RUNS_FOR_CONTRIBUTION: i64 = 2;
@@ -70,10 +74,7 @@ pub fn is_public_contributable_site(site: &str) -> bool {
 }
 
 pub fn sanitize_skill_text(raw: &str) -> Result<String, SanitizeRejectReason> {
-    if RE_PRIVATE_KEY
-        .as_ref()
-        .is_some_and(|re| re.is_match(raw))
-    {
+    if RE_PRIVATE_KEY.as_ref().is_some_and(|re| re.is_match(raw)) {
         return Err(SanitizeRejectReason::PrivateKeyDetected);
     }
     let mut out = raw.to_string();
@@ -176,7 +177,8 @@ impl SkillContributor {
             }
         }
 
-        let content_hash = compute_contribution_hash(site, &model.name, &body, &contributed_helpers);
+        let content_hash =
+            compute_contribution_hash(site, &model.name, &body, &contributed_helpers);
         if model.last_contributed_hash.as_deref() == Some(content_hash.as_str()) {
             return Ok(None);
         }

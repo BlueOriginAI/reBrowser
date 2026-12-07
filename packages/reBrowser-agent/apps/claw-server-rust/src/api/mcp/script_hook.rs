@@ -13,6 +13,10 @@ use browseros_mcp::{
 };
 use futures_util::future::BoxFuture;
 use serde_json::Value;
+use std::{
+    sync::{Arc, Mutex},
+    time::Instant,
+};
 use tracing::warn;
 
 /// Host hook a `run`/`execute` script invokes around each browser primitive.
@@ -24,16 +28,37 @@ use tracing::warn;
 /// `ToolCall` so it can reuse the effect helpers with the same inputs.
 pub struct ScriptInnerCallHook {
     call: ToolCall,
+    last_screenshot_at: Arc<Mutex<Option<Instant>>>,
 }
 
 impl ScriptInnerCallHook {
     #[must_use]
     pub fn new(call: ToolCall) -> Self {
-        Self { call }
+        Self {
+            call,
+            last_screenshot_at: Arc::new(Mutex::new(None)),
+        }
     }
 
     fn identity(&self) -> Option<&ToolIdentity> {
         self.call.identity.as_ref()
+    }
+
+    fn should_take_inner_screenshot(&self, tool_name: &str, now: Instant) -> bool {
+        if !crate::api::mcp::observers::audit::should_capture_audit_screenshot(tool_name) {
+            return false;
+        }
+        let Ok(mut last) = self.last_screenshot_at.lock() else {
+            return false;
+        };
+        if let Some(prev) = *last
+            && now.saturating_duration_since(prev)
+                < crate::services::audit::AUDIT_PREVIEW_MIN_INTERVAL
+        {
+            return false;
+        }
+        *last = Some(now);
+        true
     }
 }
 
@@ -80,6 +105,11 @@ impl InnerCallHook for ScriptInnerCallHook {
             {
                 pages.insert(page, description);
             }
+            identity
+                .session
+                .mark_dispatch_page(&self.call.dispatch_id, page)
+                .await;
+            self.call.state.tab_dormancy.wake_page(PageId(page)).await;
             Ok(())
         })
     }
@@ -128,6 +158,7 @@ impl InnerCallHook for ScriptInnerCallHook {
                     .await;
             }
             let child_dispatch_id = DispatchId::new();
+            let screenshot_tool_name = tool_name.clone();
             // Measure the inner primitive with the same v1 estimator granular
             // tools use, so a code-mode run's session is no longer tainted by a
             // v0 child and its token savings are projected.
@@ -159,11 +190,11 @@ impl InnerCallHook for ScriptInnerCallHook {
             };
             match self.call.state.audit_log.record_tool_dispatch(input).await {
                 Ok(row_id) => {
-                    // Attach a per-step screenshot, keyed to this child row, so
-                    // code-mode audits show each primitive like granular tools.
-                    // Only for page-targeting primitives; page-less ones (windows,
-                    // tab groups) have nothing meaningful to shoot.
-                    if page.is_some() {
+                    // Attach a per-step screenshot for mutating page-targeting primitives
+                    // (throttled across rapid bursts), skipping read-only steps.
+                    if page.is_some()
+                        && self.should_take_inner_screenshot(&screenshot_tool_name, Instant::now())
+                    {
                         crate::api::mcp::observers::audit::persist_screenshot(
                             &self.call.state,
                             self.call.session_id.as_str(),
@@ -185,6 +216,10 @@ impl InnerCallHook for ScriptInnerCallHook {
             let Some(identity) = self.identity() else {
                 return;
             };
+            identity
+                .session
+                .mark_dispatch_page(&self.call.dispatch_id, page_id)
+                .await;
             // Claim the page, record tab activity, and open the session-tab
             // window, exactly as the tabs-new effect does. Awaited so the claim
             // lands before the script's next primitive on this page.
@@ -651,6 +686,31 @@ mod tests {
         );
         // A distinct host does not collide.
         assert!(hook.list_helpers("docs.google.com").await.is_empty());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn inner_screenshots_skip_read_only_and_throttle_mutating_steps() -> anyhow::Result<()> {
+        let call = tool_call("run", json!({ "code": "return 1" })).await?;
+        let hook = hook_for(&call);
+        let t0 = Instant::now();
+
+        assert!(!hook.should_take_inner_screenshot("observe.snapshot", t0));
+        assert!(!hook.should_take_inner_screenshot("evaluate", t0));
+        assert!(!hook.should_take_inner_screenshot("wait", t0));
+        assert!(!hook.should_take_inner_screenshot("cdpJsonForPage", t0));
+
+        assert!(hook.should_take_inner_screenshot("input.click", t0));
+        assert!(
+            !hook.should_take_inner_screenshot(
+                "nav.goto",
+                t0 + std::time::Duration::from_millis(500),
+            )
+        );
+        assert!(hook.should_take_inner_screenshot(
+            "nav.goto",
+            t0 + crate::services::audit::AUDIT_PREVIEW_MIN_INTERVAL,
+        ));
         Ok(())
     }
 }

@@ -19,7 +19,7 @@ function openAccountSettings() {
 
 export function RerouteDeviceBar() {
   const { t } = useLocale()
-  const reroute = useRerouteState({ refetchInterval: 5000 })
+  const reroute = useRerouteState({ refetchInterval: 15000 })
   const setTarget = useSetRerouteTarget()
   const setPrefs = useSetReroutePreferences()
   const queryClient = useQueryClient()

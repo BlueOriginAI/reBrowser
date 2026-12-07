@@ -12,10 +12,9 @@ export interface CockpitData {
 
 /** Builds Running now exclusively from the complete live-session snapshot. */
 export function useCockpitData(): CockpitData {
-  // Running now needs a live snapshot: opt in to background polling here.
+  // Pause live polling while the Cockpit tab is hidden to avoid background CPU/IPC wakeups.
   const liveSessions = useLiveSessions({
-    refetchInterval: 1500,
-    refetchIntervalInBackground: true,
+    refetchInterval: 2000,
   })
   const selectedTabBySessionRef = useRef<Map<string, number>>(new Map())
   const sessions = sessionsToLiveCards(liveSessions.data?.items ?? [], {

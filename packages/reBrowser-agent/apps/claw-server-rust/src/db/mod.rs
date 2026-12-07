@@ -14,7 +14,7 @@ pub use recording_index::{
     SessionTabWindow, StreamMatchRow,
 };
 pub use session_efficiency_stats::SessionEfficiencyStatsRepository;
-pub use session_tabs::SessionTabLedger;
+pub use session_tabs::{SessionTabLedger, TabRecordingEvent};
 pub use skills::SkillsRepository;
 
 use crate::error::{AppError, AppResult, IoPath};

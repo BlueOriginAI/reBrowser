@@ -2318,7 +2318,10 @@ mod m0020_add_skill_contribution_metadata {
     #[async_trait::async_trait]
     impl MigrationTrait for Migration {
         async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-            if !manager.has_column("skills", "last_contributed_hash").await? {
+            if !manager
+                .has_column("skills", "last_contributed_hash")
+                .await?
+            {
                 manager
                     .alter_table(
                         Table::alter()
@@ -2352,7 +2355,10 @@ mod m0020_add_skill_contribution_metadata {
                     )
                     .await?;
             }
-            if manager.has_column("skills", "last_contributed_hash").await? {
+            if manager
+                .has_column("skills", "last_contributed_hash")
+                .await?
+            {
                 manager
                     .alter_table(
                         Table::alter()

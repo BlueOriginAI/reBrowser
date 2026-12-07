@@ -6,12 +6,14 @@ use crate::{
     error::{AppError, AppResult, IoPath},
 };
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use flate2::{Compression, read::MultiGzDecoder, write::GzEncoder};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
-    io::SeekFrom,
-    path::PathBuf,
+    env,
+    io::{Read, SeekFrom, Write},
+    path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
 };
@@ -33,6 +35,9 @@ pub const RECORDING_ORPHAN_TTL_MS: i64 = 60 * 60 * 1000;
 const ORPHAN_FILE_GRACE_MS: i64 = 5 * 60 * 1000;
 /// Per-run scan cap so a pathological `replays/` directory cannot hang the sweep.
 const MAX_ORPHAN_FILE_SCAN: usize = 100_000;
+/// Default compressed on-disk cap per document stream (10 MiB; 0 = unlimited).
+pub const DEFAULT_MAX_STREAM_BYTES: i64 = 10 * 1024 * 1024;
+const MAX_STREAM_BYTES_ENV: &str = "CLAW_MAX_RECORDING_STREAM_BYTES";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -74,6 +79,8 @@ pub struct BatchAppend {
     /// events; `None` for a duplicate or an empty batch. Live subscribers fan a
     /// batch out only when this exceeds the length their bootstrap already read.
     pub committed_len: Option<i64>,
+    /// True once the document's compressed file size has reached the per-stream cap.
+    pub capped: bool,
 }
 
 /// One step of migrating a document's rrweb payload from the SQLite blob to its
@@ -95,6 +102,7 @@ pub struct RecordingStore {
     replays_root: PathBuf,
     index: Arc<RecordingIndex>,
     document_locks: Mutex<HashMap<String, Arc<Mutex<()>>>>,
+    max_stream_bytes: i64,
 }
 
 impl RecordingStore {
@@ -103,14 +111,34 @@ impl RecordingStore {
         root: PathBuf,
         replays_root: PathBuf,
         index: Arc<RecordingIndex>,
+        max_open_handles: usize,
+        idle_handle: Duration,
+    ) -> Arc<Self> {
+        Self::with_max_stream_bytes(
+            root,
+            replays_root,
+            index,
+            max_open_handles,
+            idle_handle,
+            read_max_stream_bytes_env(),
+        )
+    }
+
+    #[must_use]
+    pub fn with_max_stream_bytes(
+        root: PathBuf,
+        replays_root: PathBuf,
+        index: Arc<RecordingIndex>,
         _max_open_handles: usize,
         _idle_handle: Duration,
+        max_stream_bytes: i64,
     ) -> Arc<Self> {
         Arc::new(Self {
             root,
             replays_root,
             index,
             document_locks: Mutex::new(HashMap::new()),
+            max_stream_bytes: max_stream_bytes.max(0),
         })
     }
 
@@ -147,12 +175,14 @@ impl RecordingStore {
             return Ok(BatchAppend {
                 accepted: false,
                 committed_len: None,
+                capped: false,
             });
         }
         if events.is_empty() {
             return Ok(BatchAppend {
                 accepted: true,
                 committed_len: None,
+                capped: false,
             });
         }
         let mut payload = String::new();
@@ -183,8 +213,25 @@ impl RecordingStore {
             0 => self.extract_blob_locked(document_id).await?,
             committed => committed,
         };
+        if self.max_stream_bytes > 0 && committed >= self.max_stream_bytes {
+            return Ok(BatchAppend {
+                accepted: true,
+                committed_len: None,
+                capped: true,
+            });
+        }
+        let gz_path = self.replay_path_for(document_id);
+        let plain_path = self.plain_replay_path_for(document_id);
+        let use_plain_legacy = committed > 0
+            && fs::try_exists(&plain_path).await.unwrap_or(false)
+            && !fs::try_exists(&gz_path).await.unwrap_or(false);
+        let (target_path, chunk) = if use_plain_legacy {
+            (plain_path, payload.into_bytes())
+        } else {
+            (gz_path, compress_gzip_member(payload.as_bytes())?)
+        };
         let payload_bytes = self
-            .append_payload_file(document_id, committed, &payload)
+            .append_payload_file(&target_path, committed, &chunk)
             .await?;
         self.index
             .commit_batch(AppendDocumentBatch {
@@ -200,23 +247,24 @@ impl RecordingStore {
                 payload_bytes,
             })
             .await?;
+        let capped = self.max_stream_bytes > 0 && payload_bytes >= self.max_stream_bytes;
         Ok(BatchAppend {
             accepted: true,
             committed_len: Some(payload_bytes),
+            capped,
         })
     }
 
-    /// Appends the batch payload to the document's `replays/` file. Truncates to
-    /// `committed` first (dropping bytes an interrupted prior append never
-    /// committed) and clamps to the file's actual length (an externally
-    /// deleted/truncated file never zero-pads). Returns the new committed length.
+    /// Appends a chunk (gzip member for `.ndjson.gz`, or raw UTF-8 for legacy
+    /// `.ndjson`) to `path`. Truncates to `committed` first (dropping bytes an
+    /// interrupted prior append never committed) and clamps to the file's actual
+    /// length. Returns the new committed length.
     async fn append_payload_file(
         &self,
-        document_id: &str,
+        path: &Path,
         committed: i64,
-        payload: &str,
+        chunk: &[u8],
     ) -> AppResult<i64> {
-        let path = self.replay_path_for(document_id);
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).await.with_path(parent)?;
         }
@@ -225,19 +273,17 @@ impl RecordingStore {
             .read(true)
             .write(true)
             .truncate(false)
-            .open(&path)
+            .open(path)
             .await
-            .with_path(&path)?;
-        let current = file.metadata().await.with_path(&path)?.len();
+            .with_path(path)?;
+        let current = file.metadata().await.with_path(path)?.len();
         let base = committed.clamp(0, i64::try_from(current).unwrap_or(i64::MAX));
         let base_u64 = u64::try_from(base).unwrap_or(0);
-        file.set_len(base_u64).await.with_path(&path)?;
-        file.seek(SeekFrom::Start(base_u64))
-            .await
-            .with_path(&path)?;
-        file.write_all(payload.as_bytes()).await.with_path(&path)?;
-        file.sync_all().await.with_path(&path)?;
-        Ok(base.saturating_add(i64::try_from(payload.len()).unwrap_or(i64::MAX)))
+        file.set_len(base_u64).await.with_path(path)?;
+        file.seek(SeekFrom::Start(base_u64)).await.with_path(path)?;
+        file.write_all(chunk).await.with_path(path)?;
+        file.flush().await.with_path(path)?;
+        Ok(base.saturating_add(i64::try_from(chunk.len()).unwrap_or(i64::MAX)))
     }
 
     /// Loads a document's committed NDJSON payload, file-first, falling back to
@@ -256,13 +302,29 @@ impl RecordingStore {
         committed: i64,
     ) -> AppResult<Option<String>> {
         if committed > 0 {
-            let path = self.replay_path_for(document_id);
-            let bytes = match fs::read(&path).await {
+            let gz_path = self.replay_path_for(document_id);
+            match fs::read(&gz_path).await {
+                Ok(bytes) => {
+                    let limit = usize::try_from(committed)
+                        .unwrap_or(usize::MAX)
+                        .min(bytes.len());
+                    return Ok(Some(decompress_gzip_members(&bytes[..limit])?));
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(source) => {
+                    return Err(AppError::Io {
+                        path: Some(gz_path),
+                        source,
+                    });
+                }
+            }
+            let plain_path = self.plain_replay_path_for(document_id);
+            let bytes = match fs::read(&plain_path).await {
                 Ok(bytes) => bytes,
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
                 Err(source) => {
                     return Err(AppError::Io {
-                        path: Some(path),
+                        path: Some(plain_path),
                         source,
                     });
                 }
@@ -276,6 +338,13 @@ impl RecordingStore {
     }
 
     fn replay_path_for(&self, document_id: &str) -> PathBuf {
+        let key = replay_key(document_id);
+        self.replays_root
+            .join(replay_shard(&key))
+            .join(format!("{key}.ndjson.gz"))
+    }
+
+    fn plain_replay_path_for(&self, document_id: &str) -> PathBuf {
         let key = replay_key(document_id);
         self.replays_root
             .join(replay_shard(&key))
@@ -318,9 +387,19 @@ impl RecordingStore {
         read_file_range::<LegacyRecordedEvent>(self.path_for(target_id), from, to).await
     }
 
-    /// Total bytes of rrweb recording payloads stored in the database.
+    /// Total on-disk bytes of rrweb recording payloads tracked in the database.
     pub async fn recording_bytes_total(&self) -> AppResult<i64> {
         self.index.recording_bytes_total().await
+    }
+
+    /// Streams ordered oldest-first with `(document_id, tab_id, on_disk_bytes)`.
+    pub async fn streams_oldest_first(&self) -> AppResult<Vec<(String, i64, i64)>> {
+        self.index.streams_oldest_first().await
+    }
+
+    /// Deletes a recording stream row and its replay file(s) under the per-document lock.
+    pub async fn delete_document_by_id(&self, document_id: &str) -> AppResult<bool> {
+        self.delete_document(document_id).await
     }
 
     pub async fn sweep_retention(
@@ -410,7 +489,10 @@ impl RecordingStore {
                 let name = entry.file_name();
                 let Some(document_id) = name
                     .to_str()
-                    .and_then(|name| name.strip_suffix(".ndjson"))
+                    .and_then(|name| {
+                        name.strip_suffix(".ndjson.gz")
+                            .or_else(|| name.strip_suffix(".ndjson"))
+                    })
                     .and_then(decode_replay_key)
                 else {
                     continue; // foreign / non-key file: leave alone
@@ -543,7 +625,9 @@ impl RecordingStore {
         // the file from committed length 0. Setting the committed length and
         // dropping the blob commit atomically, so no crash can leave the blob
         // behind for a later append and migration to truncate over.
-        let bytes = self.append_payload_file(document_id, 0, &payload).await?;
+        let compressed = compress_gzip_member(payload.as_bytes())?;
+        let gz_path = self.replay_path_for(document_id);
+        let bytes = self.append_payload_file(&gz_path, 0, &compressed).await?;
         self.index.finalize_extraction(document_id, bytes).await?;
         Ok(bytes)
     }
@@ -571,6 +655,7 @@ impl RecordingStore {
             let deleted = self.index.delete_document(document_id).await?;
             if deleted {
                 remove_file(&self.replay_path_for(document_id), document_id).await;
+                remove_file(&self.plain_replay_path_for(document_id), document_id).await;
             }
             Ok(deleted)
         }
@@ -696,6 +781,27 @@ fn sanitize_id(id: &str) -> String {
             }
         })
         .collect()
+}
+
+fn read_max_stream_bytes_env() -> i64 {
+    env::var(MAX_STREAM_BYTES_ENV)
+        .ok()
+        .and_then(|raw| raw.trim().parse::<i64>().ok())
+        .filter(|value| *value >= 0)
+        .unwrap_or(DEFAULT_MAX_STREAM_BYTES)
+}
+
+fn compress_gzip_member(payload: &[u8]) -> AppResult<Vec<u8>> {
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::fast());
+    encoder.write_all(payload)?;
+    Ok(encoder.finish()?)
+}
+
+fn decompress_gzip_members(bytes: &[u8]) -> AppResult<String> {
+    let mut decoder = MultiGzDecoder::new(bytes);
+    let mut out = Vec::new();
+    decoder.read_to_end(&mut out)?;
+    Ok(String::from_utf8_lossy(&out).into_owned())
 }
 
 /// Collision-free, filesystem-safe single-segment key for a document id (the
@@ -1073,6 +1179,107 @@ mod tests {
             .map(|event| event.ts)
             .collect();
         assert_eq!(timestamps, vec![10, 20]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn gzip_replay_compresses_multi_batch_and_reads_legacy_plain_files() -> anyhow::Result<()>
+    {
+        let (_dir, index, store) = setup().await?;
+        let doc = "018f47a7-1c2b-7def-8123-0123456789aa";
+        let events_a: Vec<RecordingEventInput> = (0..40).map(|i| event(100 + i)).collect();
+        let events_b: Vec<RecordingEventInput> = (0..10).map(|i| event(200 + i)).collect();
+
+        let first = store
+            .append_batch(doc, 11, None, &events_a, "gz-a", false)
+            .await?;
+        let second = store
+            .append_batch(doc, 11, None, &events_b, "gz-b", false)
+            .await?;
+        assert!(!first.capped);
+        assert!(!second.capped);
+
+        let gz_path = store.replay_path_for(doc);
+        assert!(gz_path.extension().is_some_and(|ext| ext == "gz"));
+        assert!(gz_path.exists());
+        let stream = index
+            .stream(doc)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("stream missing"))?;
+        assert!(stream.payload_bytes > 0);
+        assert!(stream.payload_bytes < stream.size_bytes);
+
+        let (committed, len) = store.read_committed(doc).await?;
+        assert_eq!(committed.len(), 50);
+        assert_eq!(len, stream.payload_bytes);
+
+        // Legacy plain `.ndjson` file stays readable and appendable without mixing formats.
+        let legacy_doc = "018f47a7-1c2b-7def-8123-0123456789bb";
+        let plain_line = "{\"ts\":10}\n";
+        let plain_path = store.plain_replay_path_for(legacy_doc);
+        if let Some(parent) = plain_path.parent() {
+            fs::create_dir_all(parent).await?;
+        }
+        fs::write(&plain_path, plain_line.as_bytes()).await?;
+        index
+            .commit_batch(AppendDocumentBatch {
+                document_id: legacy_doc,
+                tab_id: 12,
+                target_id: None,
+                first_event_at: 10,
+                last_event_at: 10,
+                size_bytes: plain_line.len() as i64,
+                event_count: 1,
+                batch_id: "legacy-1",
+                has_gap: false,
+                payload_bytes: plain_line.len() as i64,
+            })
+            .await?;
+        store
+            .append_batch(legacy_doc, 12, None, &[event(20)], "legacy-2", false)
+            .await?;
+        assert!(!store.replay_path_for(legacy_doc).exists());
+        let (legacy_events, _) = store.read_committed(legacy_doc).await?;
+        assert_eq!(
+            legacy_events.iter().map(|e| e.ts).collect::<Vec<_>>(),
+            vec![10, 20]
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn per_stream_cap_returns_capped_and_stops_file_growth() -> anyhow::Result<()> {
+        let dir = tempdir()?;
+        let index = Arc::new(RecordingIndex::new(
+            Database::open(dir.path().join(DATABASE_FILENAME)).await?,
+        ));
+        let store = RecordingStore::with_max_stream_bytes(
+            dir.path().join("recordings"),
+            dir.path().join("replays"),
+            index.clone(),
+            10,
+            Duration::from_secs(1),
+            80,
+        );
+        let doc = "018f47a7-1c2b-7def-8123-0123456789cc";
+        let big_events: Vec<RecordingEventInput> = (0..25).map(|i| event(1000 + i)).collect();
+        let first = store
+            .append_batch(doc, 15, None, &big_events, "cap-1", false)
+            .await?;
+        assert!(first.accepted);
+        assert!(first.capped);
+        let len_after_first = fs::metadata(store.replay_path_for(doc)).await?.len();
+
+        let second = store
+            .append_batch(doc, 15, None, &[event(2000)], "cap-2", false)
+            .await?;
+        assert!(second.accepted);
+        assert!(second.capped);
+        assert_eq!(second.committed_len, None);
+        assert_eq!(
+            fs::metadata(store.replay_path_for(doc)).await?.len(),
+            len_after_first
+        );
         Ok(())
     }
 }

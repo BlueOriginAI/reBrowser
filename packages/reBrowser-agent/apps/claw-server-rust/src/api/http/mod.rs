@@ -92,6 +92,14 @@ pub fn router(state: AppState) -> Router<AppState> {
             post(recordings::append_document_events)
                 .layer(DefaultBodyLimit::max(RECORDING_INGEST_MAX_BYTES)),
         )
+        .route(
+            "/api/v1/recordings/active-tabs",
+            get(recordings::active_tabs),
+        )
+        .route(
+            "/api/v1/recordings/watch",
+            get(recordings::watch_active_tabs),
+        )
         .route("/api/v1/connections", get(connections::list))
         .route(
             "/api/v1/connections/{harness}",
@@ -210,6 +218,8 @@ pub async fn request_context(mut req: Request, next: Next) -> Response {
             let duration_ms = start.elapsed().as_millis() as u64;
             if status >= 500 {
                 tracing::error!(%method, %path, status, duration_ms, "request failed");
+            } else if is_expected_probe_404(&method, &path, status) {
+                tracing::debug!(%method, %path, status, duration_ms, "request failed");
             } else {
                 tracing::warn!(%method, %path, status, duration_ms, "request failed");
             }
@@ -244,5 +254,31 @@ async fn route_fallback(request: Request) -> StatusCode {
         StatusCode::NO_CONTENT
     } else {
         StatusCode::NOT_FOUND
+    }
+}
+
+fn is_expected_probe_404(method: &Method, path: &str, status: u16) -> bool {
+    status == 404 && *method == Method::GET && (path == "/mcp" || path.starts_with("/.well-known/"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn probe_404_downgrades_only_expected_get_probes() {
+        assert!(is_expected_probe_404(&Method::GET, "/mcp", 404));
+        assert!(is_expected_probe_404(
+            &Method::GET,
+            "/.well-known/oauth-protected-resource",
+            404
+        ));
+        assert!(!is_expected_probe_404(&Method::POST, "/mcp", 404));
+        assert!(!is_expected_probe_404(&Method::GET, "/mcp", 403));
+        assert!(!is_expected_probe_404(
+            &Method::GET,
+            "/api/v1/sessions/unknown",
+            404
+        ));
     }
 }

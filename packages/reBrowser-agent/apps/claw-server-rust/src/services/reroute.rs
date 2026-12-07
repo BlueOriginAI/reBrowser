@@ -155,7 +155,10 @@ pub struct IncomingToolRequest {
 }
 
 pub type LocalToolExecutor = Arc<
-    dyn Fn(IncomingToolRequest, CancellationToken) -> BoxFuture<'static, Result<RemoteToolOutput, String>>
+    dyn Fn(
+            IncomingToolRequest,
+            CancellationToken,
+        ) -> BoxFuture<'static, Result<RemoteToolOutput, String>>
         + Send
         + Sync,
 >;
@@ -230,7 +233,9 @@ impl RerouteService {
             settings.allow_incoming_reroute = allow_incoming;
             self.persist_settings(&settings).await?;
         }
-        if !allow_incoming && let Some(host)=self.shared_host.lock().await.take(){host.stop.cancel();}
+        if !allow_incoming && let Some(host) = self.shared_host.lock().await.take() {
+            host.stop.cancel();
+        }
         self.send_control_frame(RelayControlFrame {
             frame_type: "set_preferences".to_string(),
             allow_incoming: Some(allow_incoming),
@@ -240,7 +245,10 @@ impl RerouteService {
         Ok(self.get_state().await)
     }
 
-    pub async fn set_target_device(&self, target_device_id: Option<String>) -> AppResult<RerouteState> {
+    pub async fn set_target_device(
+        &self,
+        target_device_id: Option<String>,
+    ) -> AppResult<RerouteState> {
         let normalized = target_device_id
             .map(|id| id.trim().to_string())
             .filter(|id| !id.is_empty());
@@ -301,7 +309,10 @@ impl RerouteService {
 
     /// Ensures the outbound WebSocket connection to the Go Relay is active
     /// whenever a signed-in bridge ticket is configured or can be minted.
-    pub async fn sync_relay_connection(self: &Arc<Self>, shutdown: CancellationToken) -> AppResult<()> {
+    pub async fn sync_relay_connection(
+        self: &Arc<Self>,
+        shutdown: CancellationToken,
+    ) -> AppResult<()> {
         let _guard = self.connect_lock.lock().await;
         let bridge = self.account_bridge.read_snapshot().await;
         if !bridge.signed_in {
@@ -321,16 +332,21 @@ impl RerouteService {
             .await;
             return Ok(());
         }
-        self.connect_internal(&relay_url, &ticket, &bridge, shutdown).await
+        self.connect_internal(&relay_url, &ticket, &bridge, shutdown)
+            .await
     }
 
-    async fn resolve_relay_ticket(&self, bridge: &AccountBridgeSnapshot) -> Option<(String, String)> {
+    async fn resolve_relay_ticket(
+        &self,
+        bridge: &AccountBridgeSnapshot,
+    ) -> Option<(String, String)> {
         let now_ms = now_epoch_ms();
         let bridge_valid = bridge
             .relay_ticket_expires_at
             .is_none_or(|exp| exp > now_ms + TICKET_REFRESH_MARGIN_MS);
         if bridge_valid
-            && let (Some(url), Some(ticket)) = (bridge.relay_url.as_deref(), bridge.relay_ticket.as_deref())
+            && let (Some(url), Some(ticket)) =
+                (bridge.relay_url.as_deref(), bridge.relay_ticket.as_deref())
             && !url.is_empty()
             && !ticket.is_empty()
         {
@@ -396,7 +412,10 @@ impl RerouteService {
         Some((issued.relay_url, issued.ticket))
     }
 
-    pub fn spawn_background_loop(self: &Arc<Self>, shutdown: CancellationToken) -> tokio::task::JoinHandle<()> {
+    pub fn spawn_background_loop(
+        self: &Arc<Self>,
+        shutdown: CancellationToken,
+    ) -> tokio::task::JoinHandle<()> {
         let this = Arc::clone(self);
         tokio::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(10));
@@ -491,7 +510,6 @@ impl RerouteService {
         self.relay_connected.store(false, Ordering::SeqCst);
         *self.outbound_tx.write().await = None;
         self.peers.write().await.clear();
-
     }
 
     async fn send_control_frame(&self, frame: RelayControlFrame) {
@@ -525,7 +543,7 @@ impl RerouteService {
                     .collect();
                 *self.peers.write().await = mapped;
             }
-            _=>{}
+            _ => {}
         }
     }
 
@@ -538,12 +556,22 @@ impl RerouteService {
     ) -> AppResult<()> {
         let safe_session: String = session_id
             .chars()
-            .map(|ch| if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' { ch } else { '-' })
+            .map(|ch| {
+                if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
+                    ch
+                } else {
+                    '-'
+                }
+            })
             .collect();
-        let out_dir = self
-            .browserclaw_dir
-            .join("reroute-outputs")
-            .join(if safe_session.is_empty() { "default" } else { &safe_session });
+        let out_dir =
+            self.browserclaw_dir
+                .join("reroute-outputs")
+                .join(if safe_session.is_empty() {
+                    "default"
+                } else {
+                    &safe_session
+                });
         tokio::fs::create_dir_all(&out_dir)
             .await
             .with_path(&out_dir)?;
@@ -553,8 +581,10 @@ impl RerouteService {
             let Ok(transfer_id) = Uuid::parse_str(&attachment.attachment_id) else {
                 continue;
             };
-            let bytes=chunks.remove(&transfer_id).unwrap_or_default();
-            if attachment.size!=bytes.len() as i64{return Err(AppError::unavailable("Incomplete remote attachment"));}
+            let bytes = chunks.remove(&transfer_id).unwrap_or_default();
+            if attachment.size != bytes.len() as i64 {
+                return Err(AppError::unavailable("Incomplete remote attachment"));
+            }
             let clean_name = Path::new(&attachment.filename)
                 .file_name()
                 .and_then(|n| n.to_str())
@@ -604,7 +634,14 @@ impl RerouteService {
             ));
         }
 
-        let frame=RelayControlFrame{frame_type:"mcp_request".into(),tool_name:Some(tool_name.into()),arguments:Some(arguments),client_name:Some(client_name.into()),session_id:Some(session_id.into()),..Default::default()};
+        let frame = RelayControlFrame {
+            frame_type: "mcp_request".into(),
+            tool_name: Some(tool_name.into()),
+            arguments: Some(arguments),
+            client_name: Some(client_name.into()),
+            session_id: Some(session_id.into()),
+            ..Default::default()
+        };
         tokio::select! {
           ()=cancel.cancelled()=>Err(("ERR_CANCELLED".into(),"Operation cancelled".into())),
           result=tokio::time::timeout(MAX_FORWARD_TIMEOUT,self.call_direct(dst_iid,frame))=>result.map_err(|_|("ERR_TIMEOUT".into(),"Remote browser execution timed out".into()))?.map_err(|e|("ERR_REMOTE".into(),e)),

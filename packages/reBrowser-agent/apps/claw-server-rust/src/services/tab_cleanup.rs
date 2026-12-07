@@ -8,8 +8,11 @@
 //! popup children.
 
 use crate::{db::SessionTabLedger, error::AppResult, services::browser::BrowserService};
-use browseros_core::PageId;
-use std::{collections::HashMap, time::Duration};
+use browseros_core::{PageId, pages::PageInfo};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 use tracing::warn;
 
 /// One tab the browser currently reports open.
@@ -30,6 +33,14 @@ fn tabs_to_close(orphaned: &[i64], live: &[LiveTab]) -> Vec<i64> {
         .copied()
         .filter(|tab_id| matches!(live_active.get(tab_id), Some(false)))
         .collect()
+}
+
+fn is_foreground_protected(page: &PageInfo, hidden_windows: &HashSet<i64>) -> bool {
+    page.is_active
+        && !page
+            .window_id
+            .as_ref()
+            .is_some_and(|window| hidden_windows.contains(&window.0))
 }
 
 /// Closes finished-agent tabs whose grace has elapsed, returning how many closed.
@@ -56,11 +67,19 @@ pub async fn sweep_orphaned_tabs(
             return Ok(0);
         }
     };
+    let windows = session.windows.list().await.unwrap_or_default();
+    let hidden_windows: HashSet<i64> = windows
+        .into_iter()
+        .filter(|window| {
+            !window.is_visible || window.bounds.window_state.as_deref() == Some("minimized")
+        })
+        .map(|window| window.window_id)
+        .collect();
     let live: Vec<LiveTab> = pages
         .iter()
         .map(|page| LiveTab {
             tab_id: page.tab_id.0,
-            is_active: page.is_active,
+            is_active: is_foreground_protected(page, &hidden_windows),
         })
         .collect();
     let page_by_tab: HashMap<i64, PageId> = pages
@@ -79,6 +98,7 @@ pub async fn sweep_orphaned_tabs(
         .await
         .ok()
         .flatten()
+        .filter(|page| is_foreground_protected(page, &hidden_windows))
         .map(|page| page.tab_id.0);
 
     let mut closed = 0;
@@ -102,10 +122,29 @@ pub async fn sweep_orphaned_tabs(
 
 #[cfg(test)]
 mod tests {
-    use super::{LiveTab, tabs_to_close};
+    use super::{LiveTab, is_foreground_protected, tabs_to_close};
+    use browseros_core::{PageId, TabId, TargetId, WindowId, pages::PageInfo};
+    use std::collections::HashSet;
 
     fn live(tab_id: i64, is_active: bool) -> LiveTab {
         LiveTab { tab_id, is_active }
+    }
+
+    fn page(tab_id: i64, window_id: i64, is_active: bool) -> PageInfo {
+        PageInfo {
+            page_id: PageId(1),
+            target_id: TargetId::from("target-1".to_string()),
+            tab_id: TabId(tab_id),
+            url: "https://example.com".to_string(),
+            title: "Example".to_string(),
+            is_active,
+            is_loading: false,
+            load_progress: 1.0,
+            is_pinned: false,
+            window_id: Some(WindowId(window_id)),
+            index: None,
+            group_id: None,
+        }
     }
 
     #[test]
@@ -118,6 +157,24 @@ mod tests {
     #[test]
     fn spares_the_foreground_tab() {
         assert!(tabs_to_close(&[42], &[live(42, true)]).is_empty());
+    }
+
+    #[test]
+    fn hidden_window_active_tab_is_not_foreground_protected() {
+        let hidden_windows = HashSet::from([10]);
+        let hidden_active = page(51, 10, true);
+        let visible_active = page(52, 20, true);
+        assert!(!is_foreground_protected(&hidden_active, &hidden_windows));
+        assert!(is_foreground_protected(&visible_active, &hidden_windows));
+
+        let live = [
+            live(51, is_foreground_protected(&hidden_active, &hidden_windows)),
+            live(
+                52,
+                is_foreground_protected(&visible_active, &hidden_windows),
+            ),
+        ];
+        assert_eq!(tabs_to_close(&[51, 52], &live), vec![51]);
     }
 
     #[test]

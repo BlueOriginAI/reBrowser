@@ -889,15 +889,14 @@ impl ServerHandler for ClawMcpService {
 /// Builds the local execution hook used by `RerouteService` when an authenticated
 /// peer device routes a tool call to this machine.
 #[must_use]
-pub fn build_remote_tool_executor(
-    state: AppState,
-) -> crate::services::reroute::LocalToolExecutor {
+pub fn build_remote_tool_executor(state: AppState) -> crate::services::reroute::LocalToolExecutor {
     let catalog = Arc::new(catalog());
     Arc::new(move |req, cancel| {
         let state = state.clone();
         let catalog = Arc::clone(&catalog);
         Box::pin(async move {
-            let Some(tool_index) = catalog.iter().position(|tool| tool.name == req.tool_name) else {
+            let Some(tool_index) = catalog.iter().position(|tool| tool.name == req.tool_name)
+            else {
                 return Err(format!("Unsupported remote tool: {}", req.tool_name));
             };
             let output_files = browseros_mcp::output_file::create_browser_output_file_access();

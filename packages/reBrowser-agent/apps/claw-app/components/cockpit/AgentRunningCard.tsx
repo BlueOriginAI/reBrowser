@@ -5,6 +5,7 @@ import type { LiveSessionCardRecord } from '@/screens/cockpit/cockpit.helpers'
 import { formatToolTrail, siteOf } from '@/screens/cockpit/cockpit.helpers'
 import { activityCardCaptionTones } from './activityCardTone'
 import { LivePreview } from './LivePreview'
+import { MiniScreencast } from './MiniScreencast'
 import { TabCountChip } from './TabCountChip'
 
 interface SessionRunningCardProps {
@@ -15,6 +16,8 @@ interface SessionRunningCardProps {
   liveBrowserTabId?: number
   /** True once the reader pins a tab instead of following the live target. */
   pinned?: boolean
+  /** Enables SSE + rrweb Replayer streaming; false uses lightweight JPEG/placeholder preview. */
+  enableLiveStream?: boolean
   onSelectTab?: (browserTabId: number) => void
   onFollowLive?: () => void
   onWatch?: () => void
@@ -38,6 +41,7 @@ export function AgentRunningCard({
   selectedBrowserTabId,
   liveBrowserTabId,
   pinned,
+  enableLiveStream = true,
   onSelectTab,
   onFollowLive,
   onWatch,
@@ -63,13 +67,22 @@ export function AgentRunningCard({
       className="group relative flex h-[300px] flex-col overflow-hidden rounded-2xl border border-border-2 bg-bg-sunken transition-[border-color] duration-150 hover:border-accent/40"
     >
       <div className="relative flex-1 overflow-hidden">
-        <LivePreview
-          site={site}
-          live={showingLive}
-          sessionId={session.sessionId}
-          browserTabId={pinned ? shownTab?.browserTabId : undefined}
-          className="h-full w-full"
-        />
+        {enableLiveStream ? (
+          <LivePreview
+            site={site}
+            live={showingLive}
+            sessionId={session.sessionId}
+            browserTabId={pinned ? shownTab?.browserTabId : undefined}
+            className="h-full w-full"
+          />
+        ) : (
+          <MiniScreencast
+            site={site}
+            sessionId={session.sessionId}
+            live={showingLive}
+            className="h-full w-full"
+          />
+        )}
         {shownTab && onSelectTab && (
           <div className="absolute top-3 right-3">
             <TabCountChip

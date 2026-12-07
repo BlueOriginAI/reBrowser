@@ -151,19 +151,43 @@ impl RecordingIndex {
         Self { db }
     }
 
-    /// Total bytes of rrweb recording payloads tracked in the stream index.
+    /// Total on-disk bytes of rrweb recording payloads tracked in the stream index.
+    /// Uses `payload_bytes` once written to disk (so compressed `.ndjson.gz` size
+    /// reflects actual disk usage), falling back to `size_bytes` for un-migrated blobs.
     pub async fn recording_bytes_total(&self) -> AppResult<i64> {
-        let total = RecordingStreams::find()
-            .select_only()
-            .column_as(
-                Expr::col(recording_streams::Column::SizeBytes).sum(),
-                "total",
-            )
-            .into_tuple::<Option<i64>>()
-            .one(self.db.connection())
-            .await?
-            .flatten();
-        Ok(total.unwrap_or(0))
+        let row = self
+            .db
+            .connection()
+            .query_one(Statement::from_string(
+                DbBackend::Sqlite,
+                "SELECT COALESCE(SUM(CASE WHEN payload_bytes > 0 THEN payload_bytes ELSE size_bytes END), 0) AS total \
+                 FROM recording_streams",
+            ))
+            .await?;
+        Ok(row.map_or(0, |row| row.try_get::<i64>("", "total").unwrap_or(0)))
+    }
+
+    /// Streams ordered oldest-first by `last_event_at` with their tracked on-disk byte size.
+    pub async fn streams_oldest_first(&self) -> AppResult<Vec<(String, i64, i64)>> {
+        #[derive(FromQueryResult)]
+        struct OldestStreamRow {
+            document_id: String,
+            tab_id: i64,
+            on_disk_bytes: i64,
+        }
+        let rows = OldestStreamRow::find_by_statement(Statement::from_string(
+            DbBackend::Sqlite,
+            "SELECT document_id, tab_id, \
+                    CASE WHEN payload_bytes > 0 THEN payload_bytes ELSE size_bytes END AS on_disk_bytes \
+               FROM recording_streams \
+              ORDER BY last_event_at ASC, document_id ASC",
+        ))
+        .all(self.db.connection())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| (row.document_id, row.tab_id, row.on_disk_bytes))
+            .collect())
     }
 
     /// Whether this document has already durably accepted `batch_id`.

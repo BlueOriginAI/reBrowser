@@ -117,12 +117,14 @@ impl AppRuntime {
                                         Ok(stats)
                                             if stats.unfocused > 0
                                                 || stats.frozen > 0
-                                                || stats.woke_active > 0 =>
+                                                || stats.woke_active > 0
+                                                || stats.detached > 0 =>
                                         {
                                             tracing::debug!(
                                                 unfocused = stats.unfocused,
                                                 frozen = stats.frozen,
                                                 woke_active = stats.woke_active,
+                                                detached = stats.detached,
                                                 "updated idle agent tab dormancy"
                                             );
                                         }

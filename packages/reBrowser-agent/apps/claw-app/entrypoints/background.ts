@@ -7,7 +7,10 @@ import { registerDiagnostics } from '@browseros/diagnostics/extension'
 
 import { defineBackground } from 'wxt/utils/define-background'
 import { resolveBrowserOSServerBaseUrl } from '@/modules/api/browseros-ports'
-import { createRecordingsRelay } from '@/modules/recorder'
+import {
+  createActiveTabsWatcher,
+  createRecordingsRelay,
+} from '@/modules/recorder'
 
 /** Supplies Chrome's trusted tab/document identity to the durable recorder relay. */
 export default defineBackground(() => {
@@ -23,6 +26,13 @@ export default defineBackground(() => {
         .catch(() => {})
     } catch {}
   }
+  const requestStart = (tabId: number) => {
+    try {
+      void chrome.tabs
+        .sendMessage(tabId, { type: 'recorder-start' })
+        .catch(() => {})
+    } catch {}
+  }
   const requestStop = (tabId: number) => {
     // The tab's session has ended; stop recording it through the cleanup grace.
     try {
@@ -32,10 +42,26 @@ export default defineBackground(() => {
     } catch {}
   }
 
+  const watcher = createActiveTabsWatcher({
+    resolveServerBaseUrl: resolveBrowserOSServerBaseUrl,
+    onStart: requestStart,
+    onStop: requestStop,
+  })
+  watcher.start()
+
   relay.onTabRecoveredAfterLoss(requestResnapshot)
   relay.onTabRecordingRetired(requestStop)
   void relay.start().catch((error) => {
     console.warn('[browseros-claw replay] durable outbox startup failed', error)
+  })
+
+  chrome.tabs.onRemoved.addListener((tabId) => {
+    watcher.forgetTab(tabId)
+  })
+  chrome.tabs.onUpdated.addListener((_tabId, changeInfo) => {
+    if (typeof changeInfo.groupId === 'number' && changeInfo.groupId !== -1) {
+      void watcher.syncNow()
+    }
   })
 
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -45,6 +71,18 @@ export default defineBackground(() => {
       hasGap?: unknown
     }
     const tabId = sender.tab?.id
+    if (recorderMessage.type === 'recorder-ready') {
+      if (typeof tabId !== 'number') {
+        sendResponse({ record: false })
+        return false
+      }
+      void watcher
+        .isTabActive(tabId)
+        .then((record) => sendResponse({ record }))
+        .catch(() => sendResponse({ record: false }))
+      return true
+    }
+
     const documentId = sender.documentId
     if (
       recorderMessage.type !== 'recorder-events' ||

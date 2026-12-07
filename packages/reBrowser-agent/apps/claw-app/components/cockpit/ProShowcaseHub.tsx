@@ -39,7 +39,7 @@ function openAccountSettings() {
  */
 export function ProShowcaseHub() {
   const { locale, t } = useLocale()
-  const reroute = useRerouteState({ refetchInterval: 5000 })
+  const reroute = useRerouteState({ refetchInterval: 15000 })
   const catalog = useSkillCatalog()
   const install = useInstallCatalogSkill()
   const queryClient = useQueryClient()

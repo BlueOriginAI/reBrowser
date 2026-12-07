@@ -21,8 +21,8 @@ export function RecentActivity() {
   const [collapsed, setCollapsed] = useState(false)
   const query = useSessions({
     variables: { limit: HOME_TASK_LIMIT },
-    // Homepage feed: poll so new sessions surface without a manual refresh.
-    refetchInterval: 3000,
+    // Homepage feed: poll while expanded so new sessions surface without a manual refresh.
+    refetchInterval: collapsed ? false : 5000,
   })
   const tasks = (query.data?.pages ?? [])
     .flatMap((p) => p.items)

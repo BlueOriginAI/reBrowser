@@ -1,6 +1,7 @@
 use super::{error, internal};
 use crate::{
     AppState,
+    db::TabRecordingEvent,
     error::{CanonicalError, RequestId},
     services::recordings::RecordingEventInput,
 };
@@ -8,8 +9,12 @@ use axum::{
     Extension, Json,
     extract::{State, rejection::StringRejection},
     http::{HeaderMap, StatusCode, header},
+    response::sse::{Event, KeepAlive, Sse},
 };
 use claw_api::models::AppendRecordingEventsResponse;
+use futures_util::Stream;
+use std::convert::Infallible;
+use tokio::sync::{broadcast, mpsc};
 
 pub(super) async fn append_document_events(
     Extension(request_id): Extension<RequestId>,
@@ -32,7 +37,7 @@ pub(super) async fn append_document_events(
         ));
     }
     let parsed = parse_recording_events(&body);
-    let appended = state
+    let outcome = state
         .recording_ingest
         .append_document(
             &document_id,
@@ -43,20 +48,107 @@ pub(super) async fn append_document_events(
         )
         .await
         .map_err(|source| internal(&request_id, source))?;
-    // Tell the recorder to stop once this tab's session has ended, so it is not
-    // recorded through the tab-cleanup grace. A ledger read error must never fail
-    // ingest, so it degrades to "keep recording".
-    let stop = state
+    // Tell the recorder to stop once this tab's session has ended, OR once the
+    // document hits its compressed on-disk byte cap. A ledger read error must never
+    // fail ingest, so it degrades to "keep recording".
+    let released_stop = state
         .session_tabs
         .tab_recording_should_stop(tab_id)
         .await
         .unwrap_or(false);
-    let accepted = if appended {
+    let stop = released_stop || outcome.capped;
+    let accepted = if outcome.accepted {
         i64::try_from(parsed.events.len()).unwrap_or(i64::MAX)
     } else {
         0
     };
     Ok(Json(AppendRecordingEventsResponse::new(accepted, stop)))
+}
+
+/// GET /api/v1/recordings/active-tabs — currently open agent-claimed tab ids.
+pub(super) async fn active_tabs(
+    Extension(request_id): Extension<RequestId>,
+    State(state): State<AppState>,
+) -> Result<Json<serde_json::Value>, CanonicalError> {
+    state.session_tabs.drain_writes().await;
+    let tab_ids = state
+        .session_tabs
+        .list_all_open_tab_ids()
+        .await
+        .map_err(|source| internal(&request_id, source))?;
+    Ok(Json(serde_json::json!({ "tabIds": tab_ids })))
+}
+
+/// GET /api/v1/recordings/watch — SSE stream of agent tab claim/release events.
+pub(super) async fn watch_active_tabs(
+    State(state): State<AppState>,
+) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+    let rx = state.session_tabs.subscribe_recording_events();
+    let (tx, stream_rx) = mpsc::channel::<Result<Event, Infallible>>(64);
+    tokio::spawn(stream_active_tab_events(state, rx, tx));
+    let stream = futures_util::stream::unfold(stream_rx, |mut rx| async move {
+        rx.recv().await.map(|event| (event, rx))
+    });
+    Sse::new(stream).keep_alive(KeepAlive::default())
+}
+
+async fn stream_active_tab_events(
+    state: AppState,
+    mut rx: broadcast::Receiver<TabRecordingEvent>,
+    tx: mpsc::Sender<Result<Event, Infallible>>,
+) {
+    state.session_tabs.drain_writes().await;
+    if let Ok(tab_ids) = state.session_tabs.list_all_open_tab_ids().await {
+        let data = serde_json::json!({ "tabIds": tab_ids }).to_string();
+        if tx
+            .send(Ok(Event::default().event("snapshot").data(data)))
+            .await
+            .is_err()
+        {
+            return;
+        }
+    }
+
+    loop {
+        tokio::select! {
+            () = tx.closed() => return,
+            received = rx.recv() => match received {
+                Ok(TabRecordingEvent::Start(tab_id)) => {
+                    let data = serde_json::json!({ "tabId": tab_id }).to_string();
+                    if tx
+                        .send(Ok(Event::default().event("start").data(data)))
+                        .await
+                        .is_err()
+                    {
+                        return;
+                    }
+                }
+                Ok(TabRecordingEvent::Stop(tab_id)) => {
+                    let data = serde_json::json!({ "tabId": tab_id }).to_string();
+                    if tx
+                        .send(Ok(Event::default().event("stop").data(data)))
+                        .await
+                        .is_err()
+                    {
+                        return;
+                    }
+                }
+                Err(broadcast::error::RecvError::Lagged(_)) => {
+                    if let Ok(tab_ids) = state.session_tabs.list_all_open_tab_ids().await {
+                        let data = serde_json::json!({ "tabIds": tab_ids }).to_string();
+                        if tx
+                            .send(Ok(Event::default().event("snapshot").data(data)))
+                            .await
+                            .is_err()
+                        {
+                            return;
+                        }
+                    }
+                }
+                Err(broadcast::error::RecvError::Closed) => return,
+            }
+        }
+    }
 }
 
 /// Tolerant parse of recorder-supplied NDJSON: lines that are not JSON

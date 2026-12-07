@@ -11,6 +11,8 @@ interface RunningGridProps {
   sessions: LiveSessionCardRecord[]
 }
 
+const MAX_CONCURRENT_LIVE_STREAMS = 2
+
 /** Renders one card and one set of controls per connected live session. */
 export function RunningGrid({ sessions }: RunningGridProps) {
   const { t } = useLocale()
@@ -75,7 +77,7 @@ export function RunningGrid({ sessions }: RunningGridProps) {
         </span>
       </header>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {sessions.map((session) => {
+        {sessions.map((session, index) => {
           const rawPin = pinnedTabBySession[session.sessionId]
           const pinned =
             rawPin !== undefined &&
@@ -84,6 +86,8 @@ export function RunningGrid({ sessions }: RunningGridProps) {
           // is activity-sorted); a sticky selection would lag tab switches.
           const liveTabId = session.browserTabs[0]?.browserTabId
           const shownTabId = pinned ? rawPin : liveTabId
+          const enableLiveStream =
+            index < MAX_CONCURRENT_LIVE_STREAMS && session.state === 'active'
           return (
             <AgentRunningCard
               key={session.sessionId}
@@ -91,6 +95,7 @@ export function RunningGrid({ sessions }: RunningGridProps) {
               selectedBrowserTabId={shownTabId}
               liveBrowserTabId={liveTabId}
               pinned={pinned}
+              enableLiveStream={enableLiveStream}
               onSelectTab={(browserTabId) =>
                 setPinnedTabBySession((prev) => {
                   const next = { ...prev }

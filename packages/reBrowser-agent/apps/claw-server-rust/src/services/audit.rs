@@ -446,9 +446,9 @@ impl AuditActor {
                 if state.preview_in_flight {
                     None
                 } else if !self.preview_policy.min_interval.is_zero()
-                    && state
-                        .last_preview_started_at
-                        .is_some_and(|last| now.saturating_duration_since(last) < self.preview_policy.min_interval)
+                    && state.last_preview_started_at.is_some_and(|last| {
+                        now.saturating_duration_since(last) < self.preview_policy.min_interval
+                    })
                 {
                     state.pending_preview = None;
                     None

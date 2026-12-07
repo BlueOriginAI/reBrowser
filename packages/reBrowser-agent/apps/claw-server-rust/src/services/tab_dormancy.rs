@@ -7,9 +7,9 @@
 //! This service downgrades qualifying idle agent tabs in two opt-in/tiered stages:
 //! - Level 1 (`Unfocused`, default 20s via `CLAW_TAB_UNFOCUS_MS`, `0` = off): disables focus
 //!   emulation so Chromium's normal background throttling applies.
-//! - Level 2 (`Frozen`, default off via `CLAW_TAB_FREEZE_MS`, e.g. `120000`): transitions the
-//!   page to `Page.setWebLifecycleState("frozen")`. Never discards tabs so form/login state stays
-//!   intact.
+//! - Level 2 (`Frozen`, default 120s via `CLAW_TAB_FREEZE_MS`, `0` = off): transitions the
+//!   page to `Page.setWebLifecycleState("frozen")`. Also freezes released post-session agent
+//!   tabs awaiting cleanup while leaving form/login state intact (`never` discards tabs).
 //!
 //! Any incoming tool dispatch wakes all dormant pages of the calling session before execution
 //! (strictly unfreezing before re-enabling focus emulation), and the periodic tick also wakes
@@ -37,7 +37,7 @@ use tokio::{sync::Mutex, time::timeout};
 use tracing::{debug, warn};
 
 pub const DEFAULT_TAB_UNFOCUS_MS: u64 = 20_000;
-pub const DEFAULT_TAB_FREEZE_MS: u64 = 0;
+pub const DEFAULT_TAB_FREEZE_MS: u64 = 120_000;
 pub const DORMANCY_SWEEP_INTERVAL: Duration = Duration::from_secs(5);
 const WAKE_CDP_TIMEOUT: Duration = Duration::from_secs(1);
 const SLEEP_CDP_TIMEOUT: Duration = Duration::from_secs(2);
@@ -53,6 +53,7 @@ pub enum DormancyLevel {
 pub struct DormancyPolicy {
     pub unfocus_after: Option<Duration>,
     pub freeze_after: Option<Duration>,
+    pub detach_on_freeze: bool,
 }
 
 impl DormancyPolicy {
@@ -61,14 +62,22 @@ impl DormancyPolicy {
         Self {
             unfocus_after: (unfocus_ms > 0).then(|| Duration::from_millis(unfocus_ms)),
             freeze_after: (freeze_ms > 0).then(|| Duration::from_millis(freeze_ms)),
+            detach_on_freeze: true,
         }
+    }
+
+    #[must_use]
+    pub fn with_detach_on_freeze(mut self, enabled: bool) -> Self {
+        self.detach_on_freeze = enabled;
+        self
     }
 
     #[must_use]
     pub fn from_env() -> Self {
         let unfocus_ms = read_non_negative_ms("CLAW_TAB_UNFOCUS_MS", DEFAULT_TAB_UNFOCUS_MS);
         let freeze_ms = read_non_negative_ms("CLAW_TAB_FREEZE_MS", DEFAULT_TAB_FREEZE_MS);
-        Self::from_ms(unfocus_ms, freeze_ms)
+        let detach_on_freeze = read_env_bool("CLAW_TAB_DETACH_ON_FREEZE", true);
+        Self::from_ms(unfocus_ms, freeze_ms).with_detach_on_freeze(detach_on_freeze)
     }
 
     #[must_use]
@@ -88,28 +97,50 @@ fn read_non_negative_ms(key: &str, fallback: u64) -> u64 {
     trimmed.parse::<u64>().unwrap_or(fallback)
 }
 
+fn read_env_bool(key: &str, fallback: bool) -> bool {
+    let Ok(raw) = env::var(key) else {
+        return fallback;
+    };
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "1" | "true" | "yes" | "on" => true,
+        "0" | "false" | "no" | "off" => false,
+        _ => fallback,
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct DormancyTickStats {
     pub unfocused: usize,
     pub frozen: usize,
     pub woke_active: usize,
+    pub detached: usize,
 }
 
 #[derive(Debug, Clone)]
 struct DormancyEntry {
-    session_id: SessionId,
+    session_id: Option<SessionId>,
     level: DormancyLevel,
 }
 
 /// Abstracts the CDP page lifecycle mutations for unit testing.
 trait PageLifecycleOps: Send + Sync {
-    fn set_focus_emulation(&self, page_id: PageId, enabled: bool)
-    -> BoxFuture<'_, Result<bool, String>>;
-    fn set_lifecycle_frozen(
+    fn set_focus_emulation(
         &self,
         page_id: PageId,
-        frozen: bool,
+        enabled: bool,
     ) -> BoxFuture<'_, Result<bool, String>>;
+    fn freeze_page(
+        &self,
+        page_id: PageId,
+        detach_after: bool,
+    ) -> BoxFuture<'_, Result<bool, String>>;
+    fn unfreeze_page(
+        &self,
+        page_id: PageId,
+        assume_visible: bool,
+    ) -> BoxFuture<'_, Result<bool, String>>;
+    fn detach_page(&self, page_id: PageId) -> BoxFuture<'_, Result<bool, String>>;
+    fn attached_page_ids(&self) -> BoxFuture<'_, Vec<PageId>>;
 }
 
 struct BrowserLifecycleOps {
@@ -127,7 +158,18 @@ impl PageLifecycleOps for BrowserLifecycleOps {
                 return Ok(false);
             };
             if !session.pages.is_agent_created(&page_id).await {
-                return Ok(false);
+                // Adopted/popup/post-restart tabs never receive focus emulation, so disabling
+                // succeeds trivially and never blocks transition to `Frozen`.
+                return Ok(!enabled);
+            }
+            if !enabled
+                && session
+                    .pages
+                    .get_attached_session(page_id.clone())
+                    .await
+                    .is_none()
+            {
+                return Ok(true);
             }
             session
                 .pages
@@ -137,23 +179,81 @@ impl PageLifecycleOps for BrowserLifecycleOps {
         })
     }
 
-    fn set_lifecycle_frozen(
+    fn freeze_page(
         &self,
         page_id: PageId,
-        frozen: bool,
+        detach_after: bool,
     ) -> BoxFuture<'_, Result<bool, String>> {
         Box::pin(async move {
             let Some(session) = self.browser.session().await else {
                 return Ok(false);
             };
-            if !session.pages.is_agent_created(&page_id).await {
-                return Ok(false);
-            }
             session
-                .pages
-                .set_lifecycle_frozen(page_id, frozen)
+                .freeze_page(page_id, detach_after)
                 .await
                 .map_err(|err| err.to_string())
+        })
+    }
+
+    fn unfreeze_page(
+        &self,
+        page_id: PageId,
+        assume_visible: bool,
+    ) -> BoxFuture<'_, Result<bool, String>> {
+        Box::pin(async move {
+            let Some(session) = self.browser.session().await else {
+                return Ok(false);
+            };
+            if assume_visible {
+                session.pages.clear_frozen_hint(&page_id).await;
+                return Ok(true);
+            }
+            let unfrozen = session
+                .pages
+                .set_lifecycle_frozen(page_id.clone(), false)
+                .await
+                .map_err(|err| err.to_string())?;
+            if unfrozen {
+                return Ok(true);
+            }
+            // Detached background tabs unfreeze inside `PageManager::attach()` right before
+            // domain enables. Only when `is_active` is true (e.g. active tab in a minimized
+            // window woken by a tool) do we transiently unfreeze here so `attach()` never
+            // skips it.
+            if session
+                .pages
+                .get_info(page_id.clone())
+                .await
+                .is_some_and(|info| info.is_active)
+            {
+                let _ = session
+                    .pages
+                    .unfreeze_detached_page(page_id)
+                    .await
+                    .map_err(|err| err.to_string())?;
+            }
+            Ok(true)
+        })
+    }
+
+    fn detach_page(&self, page_id: PageId) -> BoxFuture<'_, Result<bool, String>> {
+        Box::pin(async move {
+            let Some(session) = self.browser.session().await else {
+                return Ok(false);
+            };
+            session
+                .detach_page(page_id)
+                .await
+                .map_err(|err| err.to_string())
+        })
+    }
+
+    fn attached_page_ids(&self) -> BoxFuture<'_, Vec<PageId>> {
+        Box::pin(async move {
+            let Some(session) = self.browser.session().await else {
+                return Vec::new();
+            };
+            session.pages.attached_page_ids().await
         })
     }
 }
@@ -249,18 +349,50 @@ impl TabDormancyService {
         self.entries
             .lock()
             .await
-            .retain(|_, entry| &entry.session_id != session_id);
+            .retain(|_, entry| entry.session_id.as_ref() != Some(session_id));
+    }
+
+    /// Detaches dormant entries owned by a finished session while retaining them in the map
+    /// so user tab activation still automatically unfreezes/wakes them.
+    pub async fn detach_session(&self, session_id: &SessionId) {
+        let mut entries = self.entries.lock().await;
+        for entry in entries.values_mut() {
+            if entry.session_id.as_ref() == Some(session_id) {
+                entry.session_id = None;
+            }
+        }
+    }
+
+    /// Wakes a single dormant page right before a tool targets it, leaving sibling pages of
+    /// the same session dormant.
+    pub async fn wake_page(&self, page_id: PageId) {
+        let prior_level = {
+            let mut entries = self.entries.lock().await;
+            match entries.get(&page_id) {
+                Some(entry) if entry.level != DormancyLevel::Awake => {
+                    let level = entry.level;
+                    entries.remove(&page_id);
+                    Some(level)
+                }
+                _ => None,
+            }
+        };
+        if let Some(level) = prior_level {
+            self.wake_page_ops(page_id, level, false).await;
+        }
     }
 
     /// Wakes every dormant page belonging to `session_id` before a tool dispatch runs.
-    /// Covering all pages of the session handles script tools like `run` that omit a top-level
-    /// `page` argument.
+    /// Kept for callers that operate session-wide without a target page.
     pub async fn wake_session(&self, session_id: &SessionId) {
         let to_wake: Vec<(PageId, DormancyLevel)> = {
             let mut entries = self.entries.lock().await;
             let pages: Vec<(PageId, DormancyLevel)> = entries
                 .iter()
-                .filter(|(_, entry)| &entry.session_id == session_id && entry.level != DormancyLevel::Awake)
+                .filter(|(_, entry)| {
+                    entry.session_id.as_ref() == Some(session_id)
+                        && entry.level != DormancyLevel::Awake
+                })
                 .map(|(page_id, entry)| (page_id.clone(), entry.level))
                 .collect();
             for (page_id, _) in &pages {
@@ -270,7 +402,7 @@ impl TabDormancyService {
         };
 
         for (page_id, prior_level) in to_wake {
-            self.wake_page_ops(page_id, prior_level).await;
+            self.wake_page_ops(page_id, prior_level, false).await;
         }
     }
 
@@ -289,12 +421,38 @@ impl TabDormancyService {
                 return Ok(DormancyTickStats::default());
             }
         };
-        self.reconcile_pages(&pages, now_ms).await
+        let windows = browser_session.windows.list().await.unwrap_or_default();
+        let hidden_windows: HashSet<i64> = windows
+            .iter()
+            .filter(|window| {
+                !window.is_visible || window.bounds.window_state.as_deref() == Some("minimized")
+            })
+            .map(|window| window.window_id)
+            .collect();
+        let unfocused_windows: HashSet<i64> = windows
+            .iter()
+            .filter(|window| !window.is_active)
+            .map(|window| window.window_id)
+            .collect();
+        self.reconcile_pages_with_windows(&pages, &hidden_windows, &unfocused_windows, now_ms)
+            .await
     }
 
+    #[cfg(test)]
     async fn reconcile_pages(
         &self,
         pages: &[PageInfo],
+        now_ms: i64,
+    ) -> AppResult<DormancyTickStats> {
+        self.reconcile_pages_with_windows(pages, &HashSet::new(), &HashSet::new(), now_ms)
+            .await
+    }
+
+    async fn reconcile_pages_with_windows(
+        &self,
+        pages: &[PageInfo],
+        hidden_windows: &HashSet<i64>,
+        unfocused_windows: &HashSet<i64>,
         now_ms: i64,
     ) -> AppResult<DormancyTickStats> {
         let mut stats = DormancyTickStats::default();
@@ -302,38 +460,60 @@ impl TabDormancyService {
             .iter()
             .map(|page| (page.page_id.clone(), page))
             .collect();
-        let pages_by_tab: HashMap<i64, &PageInfo> = pages
-            .iter()
-            .map(|page| (page.tab_id.0, page))
-            .collect();
+        let pages_by_tab: HashMap<i64, &PageInfo> =
+            pages.iter().map(|page| (page.tab_id.0, page)).collect();
 
-        // Drop closed pages and immediately wake any dormant page the user brought to foreground.
-        let active_to_wake: Vec<(PageId, DormancyLevel)> = {
+        // Drop closed pages, immediately wake any dormant page brought to a visible active
+        // window, and unfreeze any frozen page whose window became visible (even if unfocused).
+        let (active_to_wake, visible_to_unfreeze): (Vec<(PageId, DormancyLevel)>, Vec<PageId>) = {
             let mut entries = self.entries.lock().await;
             entries.retain(|page_id, _| live_pages.contains_key(page_id));
-            let active: Vec<(PageId, DormancyLevel)> = entries
-                .iter()
-                .filter_map(|(page_id, entry)| {
-                    let page = live_pages.get(page_id)?;
-                    (page.is_active && entry.level != DormancyLevel::Awake)
-                        .then(|| (page_id.clone(), entry.level))
-                })
-                .collect();
+            let mut active = Vec::new();
+            let mut unfreeze = Vec::new();
+            for (page_id, entry) in entries.iter_mut() {
+                let Some(page) = live_pages.get(page_id) else {
+                    continue;
+                };
+                let (actively_viewed, visible_unfocused_active) =
+                    classify_page_visibility(page, hidden_windows, unfocused_windows);
+                if (actively_viewed
+                    || (visible_unfocused_active && self.policy.unfocus_after.is_none()))
+                    && entry.level != DormancyLevel::Awake
+                {
+                    active.push((page_id.clone(), entry.level));
+                } else if visible_unfocused_active && entry.level == DormancyLevel::Frozen {
+                    entry.level = DormancyLevel::Unfocused;
+                    unfreeze.push(page_id.clone());
+                }
+            }
             for (page_id, _) in &active {
                 entries.remove(page_id);
             }
-            active
+            (active, unfreeze)
         };
         for (page_id, prior_level) in active_to_wake {
-            self.wake_page_ops(page_id, prior_level).await;
+            self.wake_page_ops(page_id, prior_level, true).await;
+            stats.woke_active += 1;
+        }
+        for page_id in visible_to_unfreeze {
+            match timeout(
+                WAKE_CDP_TIMEOUT,
+                self.ops.unfreeze_page(page_id.clone(), true),
+            )
+            .await
+            {
+                Ok(Ok(_)) => {}
+                Ok(Err(error)) => {
+                    warn!(page_id = %page_id, error = %error, "failed to unfreeze visible unfocused tab");
+                }
+                Err(_) => {
+                    warn!(page_id = %page_id, "timed out unfreezing visible unfocused tab");
+                }
+            }
             stats.woke_active += 1;
         }
 
         let live_sessions: Vec<Arc<Session>> = self.sessions.snapshot().await;
-        if live_sessions.is_empty() {
-            self.entries.lock().await.clear();
-            return Ok(stats);
-        }
         let session_by_id: HashMap<String, Arc<Session>> = live_sessions
             .iter()
             .map(|session| (session.id().as_str().to_string(), session.clone()))
@@ -343,72 +523,216 @@ impl TabDormancyService {
             .iter()
             .map(|session| session.id().clone())
             .collect();
-        self.entries
-            .lock()
-            .await
-            .retain(|_, entry| live_session_set.contains(&entry.session_id));
+        self.entries.lock().await.retain(|_, entry| {
+            entry
+                .session_id
+                .as_ref()
+                .is_none_or(|session_id| live_session_set.contains(session_id))
+        });
 
-        let open_tabs = self.session_tabs.list_open_session_tabs(&session_ids).await?;
-        if open_tabs.is_empty() {
-            return Ok(stats);
+        let open_tabs = if session_ids.is_empty() {
+            Vec::new()
+        } else {
+            self.session_tabs
+                .list_open_session_tabs(&session_ids)
+                .await?
+        };
+        let released_target = if self.policy.freeze_after.is_some() {
+            Some(DormancyLevel::Frozen)
+        } else if self.policy.unfocus_after.is_some() {
+            Some(DormancyLevel::Unfocused)
+        } else {
+            None
+        };
+        let released_tabs = if released_target.is_some() || self.policy.detach_on_freeze {
+            self.session_tabs.list_released_owned_tabs().await?
+        } else {
+            Vec::new()
+        };
+        let attached_ids = if self.policy.detach_on_freeze {
+            self.ops.attached_page_ids().await
+        } else {
+            Vec::new()
+        };
+
+        let mut tracked_tabs: HashSet<i64> = open_tabs.iter().map(|row| row.tab_id).collect();
+        tracked_tabs.extend(released_tabs.iter().copied());
+
+        let last_tool_by_page: HashMap<u32, i64> =
+            if !open_tabs.is_empty() || !attached_ids.is_empty() {
+                self.tab_activity
+                    .reconcile_pages(pages)
+                    .await
+                    .into_iter()
+                    .map(|record| (record.page_id, record.last_tool_at))
+                    .collect()
+            } else {
+                HashMap::new()
+            };
+
+        if !open_tabs.is_empty() {
+            for row in open_tabs {
+                let Some(page) = pages_by_tab.get(&row.tab_id) else {
+                    continue;
+                };
+                let Some(session) = session_by_id.get(&row.session_id) else {
+                    continue;
+                };
+                let (actively_viewed, visible_unfocused_active) =
+                    classify_page_visibility(page, hidden_windows, unfocused_windows);
+                let has_inflight = session.has_inflight_dispatch_for_page(page.page_id.0).await;
+                let last_activity_at = last_tool_by_page
+                    .get(&page.page_id.0)
+                    .copied()
+                    .unwrap_or(row.claimed_at);
+                let idle_ms = now_ms.saturating_sub(last_activity_at);
+                let target = desired_dormancy_level(
+                    self.policy,
+                    idle_ms,
+                    actively_viewed,
+                    page.is_loading,
+                    has_inflight,
+                );
+                let target = if visible_unfocused_active && target == DormancyLevel::Frozen {
+                    if self.policy.unfocus_after.is_some() {
+                        DormancyLevel::Unfocused
+                    } else {
+                        DormancyLevel::Awake
+                    }
+                } else {
+                    target
+                };
+                let current = self
+                    .entries
+                    .lock()
+                    .await
+                    .get(&page.page_id)
+                    .map_or(DormancyLevel::Awake, |entry| entry.level);
+                if target == DormancyLevel::Awake {
+                    if current != DormancyLevel::Awake {
+                        self.entries.lock().await.remove(&page.page_id);
+                        self.wake_page_ops(
+                            page.page_id.clone(),
+                            current,
+                            actively_viewed || visible_unfocused_active,
+                        )
+                        .await;
+                        stats.woke_active += 1;
+                    }
+                    continue;
+                }
+                if target <= current {
+                    continue;
+                }
+                // Re-check in-flight state right before mutating CDP to minimize race with a new call.
+                if session.has_inflight_dispatch_for_page(page.page_id.0).await {
+                    continue;
+                }
+                if self
+                    .downgrade_page(
+                        page.page_id.clone(),
+                        Some(session.id().clone()),
+                        current,
+                        target,
+                    )
+                    .await
+                {
+                    match target {
+                        DormancyLevel::Unfocused => stats.unfocused += 1,
+                        DormancyLevel::Frozen => stats.frozen += 1,
+                        DormancyLevel::Awake => {}
+                    }
+                }
+            }
         }
 
-        let activity = self.tab_activity.reconcile_pages(pages).await;
-        let last_tool_by_page: HashMap<u32, i64> = activity
-            .into_iter()
-            .map(|record| (record.page_id, record.last_tool_at))
-            .collect();
+        // Freeze released post-session agent tabs awaiting cleanup when inactive (or cap at
+        // Unfocused when active in a visible-but-unfocused window).
+        if let Some(base_target) = released_target {
+            for tab_id in &released_tabs {
+                let Some(page) = pages_by_tab.get(tab_id) else {
+                    continue;
+                };
+                let (actively_viewed, visible_unfocused_active) =
+                    classify_page_visibility(page, hidden_windows, unfocused_windows);
+                if actively_viewed || page.is_loading {
+                    continue;
+                }
+                let target = if visible_unfocused_active && base_target == DormancyLevel::Frozen {
+                    if self.policy.unfocus_after.is_some() {
+                        DormancyLevel::Unfocused
+                    } else {
+                        continue;
+                    }
+                } else {
+                    base_target
+                };
+                let current = self
+                    .entries
+                    .lock()
+                    .await
+                    .get(&page.page_id)
+                    .map_or(DormancyLevel::Awake, |entry| entry.level);
+                if target <= current {
+                    continue;
+                }
+                if self
+                    .downgrade_page(page.page_id.clone(), None, current, target)
+                    .await
+                {
+                    match target {
+                        DormancyLevel::Unfocused => stats.unfocused += 1,
+                        DormancyLevel::Frozen => stats.frozen += 1,
+                        DormancyLevel::Awake => {}
+                    }
+                }
+            }
+        }
 
-        let mut inflight_cache: HashMap<String, bool> = HashMap::new();
-        for row in open_tabs {
-            let Some(page) = pages_by_tab.get(&row.tab_id) else {
-                continue;
-            };
-            let Some(session) = session_by_id.get(&row.session_id) else {
-                continue;
-            };
-            let has_inflight = if let Some(cached) = inflight_cache.get(&row.session_id) {
-                *cached
-            } else {
-                let inflight = session.has_inflight_dispatch().await;
-                inflight_cache.insert(row.session_id.clone(), inflight);
-                inflight
-            };
-            let Some(&last_tool_at) = last_tool_by_page.get(&page.page_id.0) else {
-                continue;
-            };
-            let idle_ms = now_ms.saturating_sub(last_tool_at);
-            let target = desired_dormancy_level(
-                self.policy,
-                idle_ms,
-                page.is_active,
-                page.is_loading,
-                has_inflight,
-            );
-            if target == DormancyLevel::Awake {
-                continue;
-            }
-            let current = self
-                .entries
-                .lock()
-                .await
-                .get(&page.page_id)
-                .map_or(DormancyLevel::Awake, |entry| entry.level);
-            if target <= current {
-                continue;
-            }
-            // Re-check in-flight state right before mutating CDP to minimize race with a new call.
-            if session.has_inflight_dispatch().await {
-                continue;
-            }
-            if self
-                .downgrade_page(page.page_id.clone(), session.id().clone(), current, target)
-                .await
-            {
-                match target {
-                    DormancyLevel::Unfocused => stats.unfocused += 1,
-                    DormancyLevel::Frozen => stats.frozen += 1,
-                    DormancyLevel::Awake => {}
+        // Detach idle non-owned attached tabs (e.g. adopted user tabs) so unused CDP sessions do
+        // not block Chromium's Memory Saver; never freeze them.
+        if self.policy.detach_on_freeze
+            && let Some(idle_detach_after) = self.policy.freeze_after.or(self.policy.unfocus_after)
+            && !attached_ids.is_empty()
+        {
+            let idle_detach_ms = i64::try_from(idle_detach_after.as_millis()).unwrap_or(i64::MAX);
+            for page_id in attached_ids {
+                let Some(page) = live_pages.get(&page_id) else {
+                    continue;
+                };
+                if tracked_tabs.contains(&page.tab_id.0) || page.is_loading {
+                    continue;
+                }
+                let (actively_viewed, visible_unfocused_active) =
+                    classify_page_visibility(page, hidden_windows, unfocused_windows);
+                if actively_viewed || visible_unfocused_active {
+                    continue;
+                }
+                let mut has_inflight = false;
+                for session in &live_sessions {
+                    if session.has_inflight_dispatch_for_page(page.page_id.0).await {
+                        has_inflight = true;
+                        break;
+                    }
+                }
+                if has_inflight {
+                    continue;
+                }
+                let Some(&last_tool_at) = last_tool_by_page.get(&page.page_id.0) else {
+                    continue;
+                };
+                if now_ms.saturating_sub(last_tool_at) < idle_detach_ms {
+                    continue;
+                }
+                match timeout(SLEEP_CDP_TIMEOUT, self.ops.detach_page(page_id.clone())).await {
+                    Ok(Ok(true)) => stats.detached += 1,
+                    Ok(Ok(false)) => {}
+                    Ok(Err(error)) => {
+                        debug!(page_id = %page_id, error = %error, "failed to detach idle non-owned tab");
+                    }
+                    Err(_) => {
+                        debug!(page_id = %page_id, "timed out detaching idle non-owned tab");
+                    }
                 }
             }
         }
@@ -418,7 +742,7 @@ impl TabDormancyService {
     async fn downgrade_page(
         &self,
         page_id: PageId,
-        session_id: SessionId,
+        session_id: Option<SessionId>,
         current: DormancyLevel,
         target: DormancyLevel,
     ) -> bool {
@@ -447,7 +771,8 @@ impl TabDormancyService {
         if target == DormancyLevel::Frozen && reached < DormancyLevel::Frozen {
             match timeout(
                 SLEEP_CDP_TIMEOUT,
-                self.ops.set_lifecycle_frozen(page_id.clone(), true),
+                self.ops
+                    .freeze_page(page_id.clone(), self.policy.detach_on_freeze),
             )
             .await
             {
@@ -476,12 +801,17 @@ impl TabDormancyService {
         false
     }
 
-    async fn wake_page_ops(&self, page_id: PageId, prior_level: DormancyLevel) {
+    async fn wake_page_ops(
+        &self,
+        page_id: PageId,
+        prior_level: DormancyLevel,
+        assume_visible: bool,
+    ) {
         // Strictly unfreeze before re-enabling focus emulation so Blink resumes lifecycle first.
         if prior_level == DormancyLevel::Frozen {
             match timeout(
                 WAKE_CDP_TIMEOUT,
-                self.ops.set_lifecycle_frozen(page_id.clone(), false),
+                self.ops.unfreeze_page(page_id.clone(), assume_visible),
             )
             .await
             {
@@ -513,6 +843,32 @@ impl TabDormancyService {
     }
 }
 
+fn classify_page_visibility(
+    page: &PageInfo,
+    hidden_windows: &HashSet<i64>,
+    unfocused_windows: &HashSet<i64>,
+) -> (bool, bool) {
+    if !page.is_active {
+        return (false, false);
+    }
+    let in_hidden = page
+        .window_id
+        .as_ref()
+        .is_some_and(|window| hidden_windows.contains(&window.0));
+    if in_hidden {
+        return (false, false);
+    }
+    let in_unfocused = page
+        .window_id
+        .as_ref()
+        .is_some_and(|window| unfocused_windows.contains(&window.0));
+    if in_unfocused {
+        (false, true)
+    } else {
+        (true, false)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -520,9 +876,10 @@ mod tests {
         db::{AuditLog, DATABASE_FILENAME, Database, SessionTabLedger},
         identity::{ClientIdentity, ClientInfo},
         ids::DispatchId,
-        services::{browser::TabRegistry, cockpit::RecordToolInput},
+        services::{browser::TabRegistry, cockpit::RecordToolInput, sessions::DispatchScope},
     };
-    use browseros_core::{TabId, TargetId};
+    use browseros_core::{TabId, TargetId, WindowId};
+    use std::collections::BTreeSet;
     use std::sync::Mutex as StdMutex;
     use tempfile::tempdir;
     use tokio_util::sync::CancellationToken;
@@ -530,11 +887,16 @@ mod tests {
     #[derive(Default)]
     struct RecordingOps {
         calls: StdMutex<Vec<(u32, &'static str, bool)>>,
+        attached: StdMutex<Vec<PageId>>,
     }
 
     impl RecordingOps {
         fn take_calls(&self) -> Vec<(u32, &'static str, bool)> {
             std::mem::take(&mut *self.calls.lock().unwrap())
+        }
+
+        fn set_attached(&self, pages: Vec<PageId>) {
+            *self.attached.lock().unwrap() = pages;
         }
     }
 
@@ -545,20 +907,54 @@ mod tests {
             enabled: bool,
         ) -> BoxFuture<'_, Result<bool, String>> {
             Box::pin(async move {
-                self.calls.lock().unwrap().push((page_id.0, "focus", enabled));
+                self.calls
+                    .lock()
+                    .unwrap()
+                    .push((page_id.0, "focus", enabled));
                 Ok(true)
             })
         }
 
-        fn set_lifecycle_frozen(
+        fn freeze_page(
             &self,
             page_id: PageId,
-            frozen: bool,
+            detach_after: bool,
         ) -> BoxFuture<'_, Result<bool, String>> {
             Box::pin(async move {
-                self.calls.lock().unwrap().push((page_id.0, "frozen", frozen));
+                self.calls.lock().unwrap().push((page_id.0, "frozen", true));
+                if detach_after {
+                    self.calls
+                        .lock()
+                        .unwrap()
+                        .push((page_id.0, "freeze_detach", true));
+                }
                 Ok(true)
             })
+        }
+
+        fn unfreeze_page(
+            &self,
+            page_id: PageId,
+            _assume_visible: bool,
+        ) -> BoxFuture<'_, Result<bool, String>> {
+            Box::pin(async move {
+                self.calls
+                    .lock()
+                    .unwrap()
+                    .push((page_id.0, "frozen", false));
+                Ok(true)
+            })
+        }
+
+        fn detach_page(&self, page_id: PageId) -> BoxFuture<'_, Result<bool, String>> {
+            Box::pin(async move {
+                self.calls.lock().unwrap().push((page_id.0, "detach", true));
+                Ok(true)
+            })
+        }
+
+        fn attached_page_ids(&self) -> BoxFuture<'_, Vec<PageId>> {
+            Box::pin(async move { self.attached.lock().unwrap().clone() })
         }
     }
 
@@ -691,7 +1087,10 @@ mod tests {
                 .try_register_dispatch(dispatch_id.clone(), CancellationToken::new())
                 .await
         );
-        let pages = vec![make_page(1, 101, false, false), make_page(2, 102, false, true)];
+        let pages = vec![
+            make_page(1, 101, false, false),
+            make_page(2, 102, false, true),
+        ];
         let stats = dormancy.reconcile_pages(&pages, 200_000).await?;
         assert_eq!(stats, DormancyTickStats::default());
         assert!(ops.take_calls().is_empty());
@@ -704,7 +1103,11 @@ mod tests {
         assert!(!dormancy.is_frozen(PageId(2)).await);
         assert_eq!(
             ops.take_calls(),
-            vec![(1, "focus", false), (1, "frozen", true)]
+            vec![
+                (1, "focus", false),
+                (1, "frozen", true),
+                (1, "freeze_detach", true)
+            ]
         );
 
         // Wake session: strictly unfreezes before re-enabling focus emulation.
@@ -720,10 +1123,304 @@ mod tests {
         assert_eq!(stats.unfocused, 1);
         assert_eq!(ops.take_calls(), vec![(1, "focus", false)]);
 
-        let active_pages = vec![make_page(1, 101, true, false), make_page(2, 102, false, true)];
+        let active_pages = vec![
+            make_page(1, 101, true, false),
+            make_page(2, 102, false, true),
+        ];
         let stats = dormancy.reconcile_pages(&active_pages, 35_000).await?;
         assert_eq!(stats.woke_active, 1);
         assert_eq!(ops.take_calls(), vec![(1, "focus", true)]);
+        Ok(())
+    }
+
+    #[test]
+    fn default_freeze_threshold_is_two_minutes() {
+        assert_eq!(DEFAULT_TAB_FREEZE_MS, 120_000);
+    }
+
+    #[tokio::test]
+    async fn released_agent_tabs_are_frozen_and_wake_when_activated() -> anyhow::Result<()> {
+        let dir = tempdir()?;
+        let database = Database::open(dir.path().join(DATABASE_FILENAME)).await?;
+        let audit_log = Arc::new(AuditLog::new(database.clone()));
+        let session_tabs = Arc::new(SessionTabLedger::new(database));
+        let sessions = Sessions::new(
+            audit_log,
+            session_tabs.clone(),
+            Duration::from_secs(600),
+            Duration::from_secs(600),
+            Duration::from_secs(60),
+        );
+        let tab_registry = TabRegistry::new(session_tabs.clone());
+        let browser = BrowserService::new(0, sessions.ownership(), tab_registry);
+        let tab_activity = Arc::new(TabActivityService::default());
+
+        let client = ClientInfo {
+            name: "test-agent".to_string(),
+            version: "0.1".to_string(),
+            title: None,
+        };
+        let identity = ClientIdentity::resolve(&client, &[]);
+        let session = sessions.mint(identity, client).await?;
+        let session_id = session.id().clone();
+
+        session_tabs.enqueue_claim_tab_for_session(
+            201,
+            None,
+            session_id.as_str().to_string(),
+            session.convo_id().as_str().to_string(),
+            1_000,
+        );
+        session_tabs.drain_writes().await;
+
+        let ops = Arc::new(RecordingOps::default());
+        let dormancy = TabDormancyService::with_ops(
+            sessions.clone(),
+            session_tabs.clone(),
+            browser,
+            tab_activity,
+            DormancyPolicy::from_ms(DEFAULT_TAB_UNFOCUS_MS, DEFAULT_TAB_FREEZE_MS),
+            ops.clone(),
+        );
+
+        // End session and detach dormancy tracking (simulating completion hook).
+        assert!(sessions.remove(&session_id, "closed", None).await?);
+        dormancy.detach_session(&session_id).await;
+        session_tabs.drain_writes().await;
+
+        // Released inactive tab freezes on next tick even with zero live sessions.
+        let bg_pages = vec![make_page(10, 201, false, false)];
+        let stats = dormancy.reconcile_pages(&bg_pages, 5_000).await?;
+        assert_eq!(stats.frozen, 1);
+        assert!(dormancy.is_frozen(PageId(10)).await);
+        assert_eq!(
+            ops.take_calls(),
+            vec![
+                (10, "focus", false),
+                (10, "frozen", true),
+                (10, "freeze_detach", true)
+            ]
+        );
+
+        // User activates the released tab -> automatically unfreezes + restores focus.
+        let active_pages = vec![make_page(10, 201, true, false)];
+        let stats = dormancy.reconcile_pages(&active_pages, 6_000).await?;
+        assert_eq!(stats.woke_active, 1);
+        assert!(!dormancy.is_frozen(PageId(10)).await);
+        assert_eq!(
+            ops.take_calls(),
+            vec![(10, "frozen", false), (10, "focus", true)]
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn wake_page_and_per_page_dispatch_keep_idle_siblings_frozen() -> anyhow::Result<()> {
+        let dir = tempdir()?;
+        let database = Database::open(dir.path().join(DATABASE_FILENAME)).await?;
+        let audit_log = Arc::new(AuditLog::new(database.clone()));
+        let session_tabs = Arc::new(SessionTabLedger::new(database));
+        let sessions = Sessions::new(
+            audit_log,
+            session_tabs.clone(),
+            Duration::from_secs(600),
+            Duration::from_secs(600),
+            Duration::from_secs(60),
+        );
+        let tab_registry = TabRegistry::new(session_tabs.clone());
+        let browser = BrowserService::new(0, sessions.ownership(), tab_registry);
+        let tab_activity = Arc::new(TabActivityService::default());
+        tab_activity.set_now_for_testing(1_000);
+
+        let client = ClientInfo {
+            name: "test-agent".to_string(),
+            version: "0.1".to_string(),
+            title: None,
+        };
+        let identity = ClientIdentity::resolve(&client, &[]);
+        let session = sessions.mint(identity, client).await?;
+        let session_id = session.id().clone();
+
+        for (page_id, tab_id, target) in [(1, 101, "target-1"), (2, 102, "target-2")] {
+            session_tabs.enqueue_claim_tab_for_session(
+                tab_id,
+                None,
+                session_id.as_str().to_string(),
+                session.convo_id().as_str().to_string(),
+                1_000,
+            );
+            tab_activity
+                .record_tool(RecordToolInput {
+                    target_id: TargetId::from(target.to_string()),
+                    tab_id,
+                    page_id,
+                    session_id: session_id.as_str().to_string(),
+                    agent_id: session.convo_id().as_str().to_string(),
+                    slug: "test-agent".to_string(),
+                    tool_name: "navigate".to_string(),
+                })
+                .await;
+        }
+        session_tabs.drain_writes().await;
+
+        let ops = Arc::new(RecordingOps::default());
+        let dormancy = TabDormancyService::with_ops(
+            sessions.clone(),
+            session_tabs.clone(),
+            browser,
+            tab_activity,
+            DormancyPolicy::from_ms(20_000, 120_000).with_detach_on_freeze(false),
+            ops.clone(),
+        );
+
+        let dispatch_id = DispatchId::new();
+        assert!(
+            session
+                .try_register_dispatch_with_scope(
+                    dispatch_id.clone(),
+                    CancellationToken::new(),
+                    DispatchScope::Pages(BTreeSet::from([2])),
+                )
+                .await
+        );
+        let pages = vec![
+            make_page(1, 101, false, false),
+            make_page(2, 102, false, false),
+        ];
+        // Page 2 is busy so it stays Awake, while idle sibling page 1 freezes.
+        let stats = dormancy.reconcile_pages(&pages, 150_000).await?;
+        assert_eq!(stats.frozen, 1);
+        assert!(dormancy.is_frozen(PageId(1)).await);
+        assert!(!dormancy.is_frozen(PageId(2)).await);
+        assert_eq!(
+            ops.take_calls(),
+            vec![(1, "focus", false), (1, "frozen", true)]
+        );
+        session.finish_dispatch(&dispatch_id).await;
+
+        // Freeze page 2 as well, then wake only page 2 -> page 1 stays Frozen.
+        let stats = dormancy.reconcile_pages(&pages, 150_000).await?;
+        assert_eq!(stats.frozen, 1);
+        assert!(dormancy.is_frozen(PageId(2)).await);
+        let _ = ops.take_calls();
+
+        dormancy.wake_page(PageId(2)).await;
+        assert!(dormancy.is_frozen(PageId(1)).await);
+        assert!(!dormancy.is_frozen(PageId(2)).await);
+        assert_eq!(
+            ops.take_calls(),
+            vec![(2, "frozen", false), (2, "focus", true)]
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn falls_back_to_claimed_at_respects_window_visibility_and_detaches_non_owned()
+    -> anyhow::Result<()> {
+        let dir = tempdir()?;
+        let database = Database::open(dir.path().join(DATABASE_FILENAME)).await?;
+        let audit_log = Arc::new(AuditLog::new(database.clone()));
+        let session_tabs = Arc::new(SessionTabLedger::new(database));
+        let sessions = Sessions::new(
+            audit_log,
+            session_tabs.clone(),
+            Duration::from_secs(600),
+            Duration::from_secs(600),
+            Duration::from_secs(60),
+        );
+        let tab_registry = TabRegistry::new(session_tabs.clone());
+        let browser = BrowserService::new(0, sessions.ownership(), tab_registry);
+        let tab_activity = Arc::new(TabActivityService::default());
+        tab_activity.set_now_for_testing(1_000);
+
+        let client = ClientInfo {
+            name: "test-agent".to_string(),
+            version: "0.1".to_string(),
+            title: None,
+        };
+        let identity = ClientIdentity::resolve(&client, &[]);
+        let session = sessions.mint(identity, client).await?;
+        let session_id = session.id().clone();
+
+        // Tab 301 has no TabActivityService entry (simulating popup or post-restart tab).
+        session_tabs.enqueue_claim_tab_for_session(
+            301,
+            None,
+            session_id.as_str().to_string(),
+            session.convo_id().as_str().to_string(),
+            1_000,
+        );
+        // Tab 302 is active in a visible-but-unfocused window -> capped at Unfocused.
+        session_tabs.enqueue_claim_tab_for_session(
+            302,
+            None,
+            session_id.as_str().to_string(),
+            session.convo_id().as_str().to_string(),
+            1_000,
+        );
+        session_tabs.drain_writes().await;
+
+        // Non-owned page 99 was touched by an agent tool at 1_000 and stayed attached.
+        tab_activity
+            .record_tool(RecordToolInput {
+                target_id: TargetId::from("target-99".to_string()),
+                tab_id: 999,
+                page_id: 99,
+                session_id: session_id.as_str().to_string(),
+                agent_id: session.convo_id().as_str().to_string(),
+                slug: "test-agent".to_string(),
+                tool_name: "read".to_string(),
+            })
+            .await;
+
+        let ops = Arc::new(RecordingOps::default());
+        ops.set_attached(vec![PageId(99)]);
+        let dormancy = TabDormancyService::with_ops(
+            sessions,
+            session_tabs,
+            browser,
+            tab_activity,
+            DormancyPolicy::from_ms(20_000, 120_000),
+            ops.clone(),
+        );
+
+        let mut popup_hidden_active = make_page(31, 301, true, false);
+        popup_hidden_active.window_id = Some(WindowId(10));
+        let mut unfocused_win_active = make_page(32, 302, true, false);
+        unfocused_win_active.window_id = Some(WindowId(20));
+        let mut non_owned = make_page(99, 999, false, false);
+        non_owned.window_id = Some(WindowId(10));
+
+        let hidden_windows = HashSet::from([10]);
+        let unfocused_windows = HashSet::from([20]);
+        let pages = vec![
+            popup_hidden_active.clone(),
+            unfocused_win_active.clone(),
+            non_owned.clone(),
+        ];
+
+        let stats = dormancy
+            .reconcile_pages_with_windows(&pages, &hidden_windows, &unfocused_windows, 150_000)
+            .await?;
+        assert_eq!(stats.frozen, 1);
+        assert_eq!(stats.unfocused, 1);
+        assert_eq!(stats.detached, 1);
+        assert!(dormancy.is_frozen(PageId(31)).await);
+        assert!(!dormancy.is_frozen(PageId(32)).await);
+
+        let calls = ops.take_calls();
+        assert!(calls.contains(&(31, "freeze_detach", true)));
+        assert!(calls.contains(&(32, "focus", false)));
+        assert!(!calls.contains(&(32, "frozen", true)));
+        assert!(calls.contains(&(99, "detach", true)));
+        assert!(!calls.contains(&(99, "frozen", true)));
+
+        // Unminimize window 10 -> active tab 31 auto-wakes.
+        let stats = dormancy
+            .reconcile_pages_with_windows(&pages, &HashSet::new(), &unfocused_windows, 155_000)
+            .await?;
+        assert_eq!(stats.woke_active, 1);
+        assert!(!dormancy.is_frozen(PageId(31)).await);
         Ok(())
     }
 }

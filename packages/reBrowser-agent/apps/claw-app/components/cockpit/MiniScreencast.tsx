@@ -1,10 +1,18 @@
 import { useLocale } from '@browseros/i18n/react'
 import { Globe } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { cn } from '@/lib/utils'
 import { useSessionPreviewUrl } from '@/modules/api/audit.hooks'
 
 const PREVIEW_REFRESH_MS = 1500
+
+function subscribeToVisibility(onChange: () => void): () => void {
+  document.addEventListener('visibilitychange', onChange)
+  return () => document.removeEventListener('visibilitychange', onChange)
+}
+
+const isDocumentVisible = () =>
+  typeof document === 'undefined' || document.visibilityState !== 'hidden'
 
 interface MiniScreencastProps {
   site: string
@@ -47,18 +55,32 @@ function SessionMiniScreencast({
     null,
   )
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const visible = useSyncExternalStore(
+    subscribeToVisibility,
+    isDocumentVisible,
+    () => false,
+  )
+  const wasHiddenRef = useRef(false)
   const displayedSrc =
     decodedFrame !== null && decodedFrame.sessionId === sessionId
       ? decodedFrame.src
       : null
 
   useEffect(() => {
+    if (!visible) {
+      wasHiddenRef.current = true
+      return
+    }
+    if (wasHiddenRef.current) {
+      wasHiddenRef.current = false
+      setRefresh(Date.now())
+    }
     const timer = window.setInterval(
       () => setRefresh(Date.now()),
       PREVIEW_REFRESH_MS,
     )
     return () => window.clearInterval(timer)
-  }, [])
+  }, [visible])
 
   useEffect(() => {
     if (incomingSrc === null) return

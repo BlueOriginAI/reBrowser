@@ -266,4 +266,24 @@ describe('RunningGrid', () => {
     })
     expect(focusCalls).toEqual([{ browserTabId: 42 }])
   })
+
+  it('caps concurrent live rrweb streams to two and falls back on additional cards', async () => {
+    await render([
+      session({ sessionId: 's-1' }),
+      session({ sessionId: 's-2' }),
+      session({ sessionId: 's-3' }),
+      session({ sessionId: 's-4' }),
+    ])
+
+    const livePreviews = [
+      ...container.querySelectorAll('[data-live-preview]'),
+    ].map((node) => node.getAttribute('data-live-preview'))
+    expect(livePreviews).toEqual(['s-1', 's-2'])
+    expect(
+      container.querySelector('[data-session-card="s-3"] [data-live-preview]'),
+    ).toBeNull()
+    expect(
+      container.querySelector('[data-session-card="s-4"] [data-live-preview]'),
+    ).toBeNull()
+  })
 })

@@ -3,7 +3,7 @@ use crate::{
     api::mcp::{effects, guards, helper_runtime, observers},
     identity::ClientIdentity,
     ids::{ConvoId, DispatchId, SessionId},
-    services::sessions::Session,
+    services::sessions::{DispatchScope, Session},
 };
 use browseros_core::{BrowserSession, PageId, pages::PageInfo};
 use browseros_mcp::{
@@ -16,7 +16,7 @@ use rmcp::{
     model::{CallToolResult, ContentBlock},
 };
 use serde_json::{Value, json};
-use std::{sync::Arc, time::Instant};
+use std::{collections::BTreeSet, sync::Arc, time::Instant};
 use tokio_util::sync::CancellationToken;
 use tracing::warn;
 
@@ -258,27 +258,44 @@ async fn dispatch_tool_call_with(
     effects: &[NamedToolEffect],
     observers: &[NamedToolObserver],
 ) -> Result<CallToolResult, McpError> {
-    if let Some(identity) = &call.identity
-        && !identity
+    let target_page = extract_page_id(&call);
+    if let Some(identity) = &call.identity {
+        let scope = if let Some(page_id) = target_page {
+            DispatchScope::Pages(BTreeSet::from([page_id]))
+        } else if call.tool().name == "run" {
+            DispatchScope::Pages(BTreeSet::new())
+        } else {
+            DispatchScope::NoPages
+        };
+        if !identity
             .session
-            .try_register_dispatch(call.dispatch_id.clone(), call.dispatch_cancel.clone())
+            .try_register_dispatch_with_scope(
+                call.dispatch_id.clone(),
+                call.dispatch_cancel.clone(),
+                scope,
+            )
             .await
-    {
-        call.dispatch_cancel.cancel();
-        call.cancel.cancel();
-        return Err(McpError::invalid_request(
-            "BrowserOS neo session is no longer live",
-            None,
-        ));
+        {
+            call.dispatch_cancel.cancel();
+            call.cancel.cancel();
+            return Err(McpError::invalid_request(
+                "BrowserOS neo session is no longer live",
+                None,
+            ));
+        }
     }
-    if let (Some(browser), Some(page_id)) = (&call.browser_session, extract_page_id(&call)) {
+    if let (Some(browser), Some(page_id)) = (&call.browser_session, target_page) {
         call.page_snapshot = browser.pages.get_info(PageId(page_id)).await;
     }
 
     let result = if let Some(rejection) = run_guards(&call, guards).await {
         Ok(rejection)
     } else {
-        call.state.tab_dormancy.wake_session(&call.session_id).await;
+        if let Some(page_id) = target_page
+            && !call.flags.close_page
+        {
+            call.state.tab_dormancy.wake_page(PageId(page_id)).await;
+        }
         if ARBITRARY_SCRIPT_TOOLS.contains(&call.tool().name) {
             warn!(
                 tool = call.tool().name,

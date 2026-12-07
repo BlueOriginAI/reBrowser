@@ -117,6 +117,7 @@ async fn build_event(
         _ => None,
     }
     .or_else(|| call.page_snapshot.clone());
+    let capture_preview = should_capture_audit_screenshot(call.tool().name) || call.flags.new_page;
     Some(AuditEvent {
         input: RecordToolDispatchInput {
             agent_id: bounded_text(
@@ -150,8 +151,31 @@ async fn build_event(
             tool_output_token_estimate: estimate_tool_output_tokens(&result.content),
             token_estimator_version: TOKEN_ESTIMATOR_VERSION,
         },
-        preview: Some(preview_callback(call, &identity.session)),
+        preview: capture_preview.then(|| preview_callback(call, &identity.session)),
     })
+}
+
+/// Returns `true` only for state/visually mutating MCP tools and inner script primitives so
+/// read-only queries (`evaluate`, `snapshot`, `read`, `wait`, `cdpJsonForPage`, `tabs list`) do
+/// not trigger costly GPU frame captures.
+#[must_use]
+pub(crate) fn should_capture_audit_screenshot(tool_name: &str) -> bool {
+    matches!(
+        tool_name,
+        "navigate"
+            | "act"
+            | "download"
+            | "upload"
+            | "run"
+            | "click"
+            | "fill"
+            | "type"
+            | "press"
+            | "scroll"
+            | "hover"
+            | "select_option"
+    ) || tool_name.starts_with("nav.")
+        || tool_name.starts_with("input.")
 }
 
 fn preview_callback(call: &ToolCall, session: &Arc<Session>) -> AuditPreview {
@@ -424,5 +448,44 @@ mod tests {
                 .is_some_and(|value| value.len() <= 1024)
         );
         Ok(())
+    }
+
+    #[test]
+    fn should_capture_audit_screenshot_filters_read_only_tools() {
+        for mutating in [
+            "navigate",
+            "act",
+            "nav.goto",
+            "nav.reload",
+            "input.click",
+            "input.fill",
+            "run",
+            "download",
+            "upload",
+        ] {
+            assert!(
+                should_capture_audit_screenshot(mutating),
+                "{mutating} should capture"
+            );
+        }
+        for read_only in [
+            "evaluate",
+            "snapshot",
+            "observe.snapshot",
+            "observe.diff",
+            "cdpJsonForPage",
+            "wait",
+            "read",
+            "grep",
+            "tabs",
+            "screenshot",
+            "pdf",
+            "history",
+        ] {
+            assert!(
+                !should_capture_audit_screenshot(read_only),
+                "{read_only} should skip"
+            );
+        }
     }
 }

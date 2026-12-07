@@ -531,8 +531,7 @@ async fn start_keepalive(inner: Arc<Inner>) {
                     consecutive_failures += 1;
                     warn!(
                         consecutive_failures,
-                        max_failures,
-                        "CDP keepalive probe error: {err}"
+                        max_failures, "CDP keepalive probe error: {err}"
                     );
                     if consecutive_failures >= max_failures {
                         consecutive_failures = 0;
@@ -549,8 +548,7 @@ async fn start_keepalive(inner: Arc<Inner>) {
                     consecutive_failures += 1;
                     warn!(
                         consecutive_failures,
-                        max_failures,
-                        "CDP keepalive probe timed out"
+                        max_failures, "CDP keepalive probe timed out"
                     );
                     if consecutive_failures >= max_failures {
                         consecutive_failures = 0;

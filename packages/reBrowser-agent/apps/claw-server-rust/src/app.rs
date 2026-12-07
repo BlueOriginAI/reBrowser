@@ -107,7 +107,10 @@ impl AppState {
         let feedback_invites = Arc::new(crate::db::feedback_invite::FeedbackInviteRepository::new(
             database.clone(),
         ));
-        let account_bridge = Arc::new(AccountBridgeService::new(&config.browserclaw_dir, &home_dir));
+        let account_bridge = Arc::new(AccountBridgeService::new(
+            &config.browserclaw_dir,
+            &home_dir,
+        ));
         let reroute = Arc::new(RerouteService::new(
             &config.browserclaw_dir,
             account_bridge.clone(),
@@ -134,7 +137,9 @@ impl AppState {
                 let trimmed = value.trim().to_string();
                 (!trimmed.is_empty()).then_some(trimmed)
             }
-            Err(_) => Some("https://control.rebrowser.remocode.cc/v1/skills/contribute".to_string()),
+            Err(_) => {
+                Some("https://control.rebrowser.remocode.cc/v1/skills/contribute".to_string())
+            }
         };
         let skill_contributor = Arc::new(SkillContributor::new(
             SkillsRepository::new(database.clone()),
@@ -184,10 +189,10 @@ impl AppState {
             let skill_runs = skill_runs.clone();
             let tab_dormancy = tab_dormancy.clone();
             move |session_id| {
-                let forget_id = crate::ids::SessionId::new(session_id.clone());
+                let detach_id = crate::ids::SessionId::new(session_id.clone());
                 let dormancy = tab_dormancy.clone();
                 tokio::spawn(async move {
-                    dormancy.forget_session(&forget_id).await;
+                    dormancy.detach_session(&detach_id).await;
                 });
                 skill_runs.spawn_finalize(session_id.clone());
                 let _ = session_efficiency.queue_finalize(session_id);

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+export * from './active-tabs-watcher'
 export * from './recorder.types'
 export * from './recorder-buffer'
 export * from './recordings-outbox'

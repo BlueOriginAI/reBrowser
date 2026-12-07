@@ -38,8 +38,7 @@ const MAX_RUN_LIMIT: u64 = 100;
 /// Where the agent gets told to drive the browser from a skill's frontmatter.
 const SKILL_TOOLS: &str = BROWSEROS_MCP_SERVER_NAME;
 
-const EMBEDDED_VERIFIED_CATALOG_JSON: &str =
-    include_str!("../../resources/verified-skills.json");
+const EMBEDDED_VERIFIED_CATALOG_JSON: &str = include_str!("../../resources/verified-skills.json");
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -500,7 +499,10 @@ impl SkillService {
             .unwrap_or_default()
     }
 
-    pub async fn list_catalog(&self, browserclaw_dir: &std::path::Path) -> AppResult<SkillCatalogList> {
+    pub async fn list_catalog(
+        &self,
+        browserclaw_dir: &std::path::Path,
+    ) -> AppResult<SkillCatalogList> {
         let doc = load_verified_catalog(browserclaw_dir).await?;
         let installed_models = self.repo.all().await?;
         let mut installed_map = HashMap::new();
@@ -515,7 +517,8 @@ impl SkillService {
                 let installed = installed_model.is_some();
                 let update_available = installed_model.is_some_and(|model| {
                     model.catalog_id.as_deref() == Some(entry.id.as_str())
-                        && model.last_contributed_hash.as_deref() != Some(entry.content_hash.as_str())
+                        && model.last_contributed_hash.as_deref()
+                            != Some(entry.content_hash.as_str())
                 });
                 SkillCatalogItem {
                     id: entry.id,
@@ -613,8 +616,13 @@ impl SkillService {
 
         let mut helpers_installed = 0usize;
         for helper in &entry.helpers {
-            if helpers::write_helper(browserclaw_dir, &helper.host, &helper.name, &helper.markdown)
-                .is_ok()
+            if helpers::write_helper(
+                browserclaw_dir,
+                &helper.host,
+                &helper.name,
+                &helper.markdown,
+            )
+            .is_ok()
             {
                 helpers_installed += 1;
             }
@@ -623,7 +631,9 @@ impl SkillService {
     }
 }
 
-async fn load_verified_catalog(browserclaw_dir: &std::path::Path) -> AppResult<VerifiedCatalogDocument> {
+async fn load_verified_catalog(
+    browserclaw_dir: &std::path::Path,
+) -> AppResult<VerifiedCatalogDocument> {
     let override_path = browserclaw_dir.join("verified-skills.json");
     if let Ok(raw) = tokio::fs::read_to_string(&override_path).await
         && let Ok(doc) = serde_json::from_str::<VerifiedCatalogDocument>(&raw)

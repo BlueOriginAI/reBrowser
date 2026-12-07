@@ -60,6 +60,9 @@ struct PageState {
     agent_created: HashSet<PageId>,
     // Agent-opened pages explicitly opting into Lite Mode (block images/media/fonts/WebGL).
     lite_pages: HashSet<PageId>,
+    // Pages transitioned to Chromium's `"frozen"` lifecycle state whose sessions may be detached;
+    // cleared once unfrozen (either explicitly or immediately upon re-attach).
+    frozen_pages: HashSet<PageId>,
     connection_epoch: u64,
     next_page_id: u32,
 }
@@ -216,6 +219,7 @@ impl PageManager {
                 }
                 if let Some(stale_target) = stale_target {
                     state.sessions.remove(&stale_target);
+                    state.frozen_pages.remove(&page_id);
                 }
             } else {
                 let page_id = PageId(state.next_page_id);
@@ -237,6 +241,7 @@ impl PageManager {
                     state.sessions.remove(&info.target_id);
                     state.agent_created.remove(&page_id);
                     state.lite_pages.remove(&page_id);
+                    state.frozen_pages.remove(&page_id);
                     detached.push(page_id);
                 }
             }
@@ -323,13 +328,180 @@ impl PageManager {
         page_id: PageId,
         frozen: bool,
     ) -> Result<bool, CoreError> {
-        let Some(session) = self.get_attached_session(page_id).await else {
+        let Some(session) = self.get_attached_session(page_id.clone()).await else {
             return Ok(false);
         };
-        let state = if frozen { "frozen" } else { "active" };
+        let state_label = if frozen { "frozen" } else { "active" };
         let _: Value = session
-            .send("Page.setWebLifecycleState", json!({ "state": state }))
+            .send("Page.setWebLifecycleState", json!({ "state": state_label }))
             .await?;
+        let mut state = self.state.lock().await;
+        if frozen {
+            state.frozen_pages.insert(page_id);
+        } else {
+            state.frozen_pages.remove(&page_id);
+        }
+        Ok(true)
+    }
+
+    pub async fn clear_frozen_hint(&self, page_id: &PageId) {
+        self.state.lock().await.frozen_pages.remove(page_id);
+    }
+
+    pub async fn attached_page_ids(&self) -> Vec<PageId> {
+        let state = self.state.lock().await;
+        state
+            .pages
+            .iter()
+            .filter_map(|(page_id, info)| {
+                state
+                    .sessions
+                    .contains_key(&info.target_id)
+                    .then_some(page_id.clone())
+            })
+            .collect()
+    }
+
+    pub async fn detach_page(&self, page_id: PageId) -> Result<Option<SessionId>, CoreError> {
+        self.ensure_connected().await?;
+        let session_id = {
+            let mut state = self.state.lock().await;
+            let Some(info) = state.pages.get(&page_id).cloned() else {
+                return Ok(None);
+            };
+            state.sessions.remove(&info.target_id)
+        };
+        let Some(session_id) = session_id else {
+            return Ok(None);
+        };
+        let root = ProtocolSession::root(self.cdp.clone());
+        let _: Value = root
+            .send(
+                "Target.detachFromTarget",
+                json!({ "sessionId": session_id.as_str() }),
+            )
+            .await?;
+        Ok(Some(session_id))
+    }
+
+    /// Freezes `page_id` even when it is not currently attached, optionally detaching its
+    /// CDP target session afterward so Chromium's Memory Saver / occlusion policies regain
+    /// full control.
+    pub async fn freeze_page(
+        &self,
+        page_id: PageId,
+        detach_after: bool,
+    ) -> Result<bool, CoreError> {
+        let (froze, _) = self
+            .freeze_page_with_detached(page_id, detach_after)
+            .await?;
+        Ok(froze)
+    }
+
+    pub(crate) async fn freeze_page_with_detached(
+        &self,
+        page_id: PageId,
+        detach_after: bool,
+    ) -> Result<(bool, Option<SessionId>), CoreError> {
+        self.ensure_connected().await?;
+        let (info, existing_session) = {
+            let state = self.state.lock().await;
+            let Some(info) = state.pages.get(&page_id).cloned() else {
+                return Ok((false, None));
+            };
+            let existing_session = state.sessions.get(&info.target_id).cloned();
+            (info, existing_session)
+        };
+
+        if let Some(session_id) = existing_session {
+            let session = ProtocolSession::for_session(self.cdp.clone(), session_id.clone());
+            let _: Value = session
+                .send("Page.setWebLifecycleState", json!({ "state": "frozen" }))
+                .await?;
+            let detached = {
+                let mut state = self.state.lock().await;
+                state.frozen_pages.insert(page_id);
+                if detach_after
+                    && state
+                        .sessions
+                        .get(&info.target_id)
+                        .is_some_and(|current| current == &session_id)
+                {
+                    state.sessions.remove(&info.target_id)
+                } else {
+                    None
+                }
+            };
+            if let Some(detached_id) = &detached {
+                let root = ProtocolSession::root(self.cdp.clone());
+                let _ = root
+                    .send::<_, Value>(
+                        "Target.detachFromTarget",
+                        json!({ "sessionId": detached_id.as_str() }),
+                    )
+                    .await;
+            }
+            return Ok((true, detached));
+        }
+
+        let root = ProtocolSession::root(self.cdp.clone());
+        let attached: target::AttachToTargetResult = root
+            .send(
+                "Target.attachToTarget",
+                json!({ "targetId": info.target_id.as_str(), "flatten": true }),
+            )
+            .await?;
+        let transient_id = SessionId::from(attached.session_id);
+        let transient = ProtocolSession::for_session(self.cdp.clone(), transient_id.clone());
+        let freeze_result: Result<Value, CoreError> = transient
+            .send("Page.setWebLifecycleState", json!({ "state": "frozen" }))
+            .await;
+        let _ = root
+            .send::<_, Value>(
+                "Target.detachFromTarget",
+                json!({ "sessionId": transient_id.as_str() }),
+            )
+            .await;
+        freeze_result?;
+        self.state.lock().await.frozen_pages.insert(page_id);
+        Ok((true, None))
+    }
+
+    /// Unfreezes a detached page via a transient browser-side CDP attach without enabling
+    /// renderer domains. No-ops when already attached (callers use `set_lifecycle_frozen`).
+    pub async fn unfreeze_detached_page(&self, page_id: PageId) -> Result<bool, CoreError> {
+        self.ensure_connected().await?;
+        let info = {
+            let mut state = self.state.lock().await;
+            let Some(info) = state.pages.get(&page_id).cloned() else {
+                state.frozen_pages.remove(&page_id);
+                return Ok(false);
+            };
+            if state.sessions.contains_key(&info.target_id) {
+                return Ok(false);
+            }
+            state.frozen_pages.remove(&page_id);
+            info
+        };
+        let root = ProtocolSession::root(self.cdp.clone());
+        let attached: target::AttachToTargetResult = root
+            .send(
+                "Target.attachToTarget",
+                json!({ "targetId": info.target_id.as_str(), "flatten": true }),
+            )
+            .await?;
+        let transient_id = SessionId::from(attached.session_id);
+        let transient = ProtocolSession::for_session(self.cdp.clone(), transient_id.clone());
+        let unfreeze_result: Result<Value, CoreError> = transient
+            .send("Page.setWebLifecycleState", json!({ "state": "active" }))
+            .await;
+        let _ = root
+            .send::<_, Value>(
+                "Target.detachFromTarget",
+                json!({ "sessionId": transient_id.as_str() }),
+            )
+            .await;
+        unfreeze_result?;
         Ok(true)
     }
 
@@ -550,6 +722,7 @@ impl PageManager {
         state.sessions.remove(&info.target_id);
         state.agent_created.remove(&page_id);
         state.lite_pages.remove(&page_id);
+        state.frozen_pages.remove(&page_id);
         drop(state);
         if let Some(callback) = &self.hooks.on_page_detached {
             callback(page_id);
@@ -607,6 +780,18 @@ impl PageManager {
             .await?;
         let session_id = SessionId::from(attached.session_id);
         let session = ProtocolSession::for_session(self.cdp.clone(), session_id.clone());
+        let (was_frozen, is_active) = {
+            let mut state = self.state.lock().await;
+            (
+                state.frozen_pages.remove(&page_id),
+                state.pages.get(&page_id).is_some_and(|page| page.is_active),
+            )
+        };
+        if was_frozen && !is_active {
+            let _ = session
+                .send::<_, Value>("Page.setWebLifecycleState", json!({ "state": "active" }))
+                .await;
+        }
         let _: Value = session.send("Page.enable", json!({})).await?;
         let _: Value = session.send("DOM.enable", json!({})).await?;
         let _: Value = session.send("Runtime.enable", json!({})).await?;
@@ -908,7 +1093,11 @@ mod tests {
         manager.get_session(page_id).await?;
 
         let calls = connection.calls()?;
-        assert!(calls.iter().any(|call| call.method == "Network.setBlockedURLs"));
+        assert!(
+            calls
+                .iter()
+                .any(|call| call.method == "Network.setBlockedURLs")
+        );
         assert_eq!(
             calls
                 .iter()
@@ -940,6 +1129,176 @@ mod tests {
                 .any(|call| call.method == "Emulation.setFocusEmulationEnabled"),
             "adopted tab must not get focus emulation"
         );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn freeze_page_detaches_and_reattach_unfreezes_before_domain_enables()
+    -> Result<(), Box<dyn Error>> {
+        let mut tab = tab_json(9, "target-9");
+        tab["isActive"] = json!(false);
+        let mut responses = vec![
+            ("Browser.createTab", json!({ "tab": tab.clone() })),
+            ("Browser.getTabInfo", json!({ "tab": tab })),
+        ];
+        responses.extend(attach_responses());
+        responses.push(("Emulation.setFocusEmulationEnabled", json!({})));
+        responses.push(("Page.addScriptToEvaluateOnNewDocument", json!({})));
+        responses.push(("Page.setWebLifecycleState", json!({})));
+        responses.push(("Target.detachFromTarget", json!({})));
+        responses.push((
+            "Target.attachToTarget",
+            json!({ "sessionId": "session-9b" }),
+        ));
+        responses.push(("Page.setWebLifecycleState", json!({})));
+        responses.push(("Page.enable", json!({})));
+        responses.push(("DOM.enable", json!({})));
+        responses.push(("Runtime.enable", json!({})));
+        responses.push(("Accessibility.enable", json!({})));
+        responses.push(("Runtime.runIfWaitingForDebugger", json!({})));
+        responses.push(("Emulation.setFocusEmulationEnabled", json!({})));
+        responses.push(("Page.addScriptToEvaluateOnNewDocument", json!({})));
+        let connection = TestConnection::new(responses);
+        let manager = PageManager::new(connection.clone(), PageManagerHooks::default());
+
+        let page_id = manager
+            .new_page("https://example.com", NewPageOptions::default())
+            .await?;
+        manager.get_session(page_id.clone()).await?;
+        assert_eq!(manager.attached_page_ids().await, vec![page_id.clone()]);
+
+        assert!(manager.freeze_page(page_id.clone(), true).await?);
+        assert!(manager.attached_page_ids().await.is_empty());
+
+        let reattached = manager.get_session(page_id).await?;
+        assert_eq!(reattached.session_id.as_str(), "session-9b");
+
+        let calls = connection.calls()?;
+        let methods: Vec<&str> = calls.iter().map(|call| call.method.as_str()).collect();
+        let freeze_idx = methods
+            .iter()
+            .position(|&method| method == "Page.setWebLifecycleState")
+            .ok_or("missing freeze call")?;
+        let detach_idx = methods
+            .iter()
+            .position(|&method| method == "Target.detachFromTarget")
+            .ok_or("missing detach call")?;
+        assert!(freeze_idx < detach_idx);
+        assert_eq!(calls[freeze_idx].params, json!({ "state": "frozen" }));
+
+        let second_attach_idx = methods
+            .iter()
+            .rposition(|&method| method == "Target.attachToTarget")
+            .ok_or("missing second attach")?;
+        let unfreeze_idx = methods
+            .iter()
+            .rposition(|&method| method == "Page.setWebLifecycleState")
+            .ok_or("missing unfreeze call")?;
+        let second_page_enable_idx = methods
+            .iter()
+            .rposition(|&method| method == "Page.enable")
+            .ok_or("missing second Page.enable")?;
+        assert!(second_attach_idx < unfreeze_idx);
+        assert!(unfreeze_idx < second_page_enable_idx);
+        assert_eq!(calls[unfreeze_idx].params, json!({ "state": "active" }));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn freeze_page_transiently_attaches_and_detaches_unattached_tab()
+    -> Result<(), Box<dyn Error>> {
+        let mut tab = tab_json(10, "target-10");
+        tab["isActive"] = json!(false);
+        let connection = TestConnection::new([
+            ("Browser.getTabs", json!({ "tabs": [tab] })),
+            ("Target.attachToTarget", json!({ "sessionId": "tmp-10" })),
+            ("Page.setWebLifecycleState", json!({})),
+            ("Target.detachFromTarget", json!({})),
+        ]);
+        let manager = PageManager::new(connection.clone(), PageManagerHooks::default());
+
+        let pages = manager.list().await?;
+        let page_id = pages.first().ok_or("missing page")?.page_id.clone();
+        assert!(manager.freeze_page(page_id.clone(), true).await?);
+        assert!(manager.attached_page_ids().await.is_empty());
+
+        let methods: Vec<String> = connection
+            .calls()?
+            .into_iter()
+            .map(|call| call.method)
+            .collect();
+        assert_eq!(
+            methods,
+            vec![
+                "Browser.getTabs",
+                "Target.attachToTarget",
+                "Page.setWebLifecycleState",
+                "Target.detachFromTarget",
+            ]
+        );
+
+        // Detaches even if Page.setWebLifecycleState errors.
+        let mut fail_tab = tab_json(11, "target-11");
+        fail_tab["isActive"] = json!(false);
+        let fail_conn = TestConnection::new([
+            ("Browser.getTabs", json!({ "tabs": [fail_tab] })),
+            ("Target.attachToTarget", json!({ "sessionId": "tmp-11" })),
+            // Omit Page.setWebLifecycleState response to simulate CDP error.
+            ("Target.detachFromTarget", json!({})),
+        ]);
+        let fail_mgr = PageManager::new(fail_conn.clone(), PageManagerHooks::default());
+        let fail_pages = fail_mgr.list().await?;
+        let fail_page_id = fail_pages.first().ok_or("missing page")?.page_id.clone();
+        assert!(fail_mgr.freeze_page(fail_page_id, true).await.is_err());
+        let fail_methods: Vec<String> = fail_conn
+            .calls()?
+            .into_iter()
+            .map(|call| call.method)
+            .collect();
+        assert_eq!(
+            fail_methods,
+            vec![
+                "Browser.getTabs",
+                "Target.attachToTarget",
+                "Page.setWebLifecycleState",
+                "Target.detachFromTarget",
+            ]
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn detach_page_detaches_without_freezing_and_clears_cached_session()
+    -> Result<(), Box<dyn Error>> {
+        let mut responses = vec![(
+            "Browser.getTabs",
+            json!({ "tabs": [tab_json(12, "target-12")] }),
+        )];
+        responses.extend(attach_responses());
+        responses.push(("Target.detachFromTarget", json!({})));
+        let connection = TestConnection::new(responses);
+        let manager = PageManager::new(connection.clone(), PageManagerHooks::default());
+
+        let pages = manager.list().await?;
+        let page_id = pages.first().ok_or("missing page")?.page_id.clone();
+        manager.get_session(page_id.clone()).await?;
+        assert_eq!(manager.attached_page_ids().await, vec![page_id.clone()]);
+
+        let detached = manager.detach_page(page_id.clone()).await?;
+        assert_eq!(
+            detached.as_ref().map(|session| session.as_str()),
+            Some("session-7")
+        );
+        assert!(manager.attached_page_ids().await.is_empty());
+        assert_eq!(manager.detach_page(page_id).await?, None);
+
+        let calls = connection.calls()?;
+        assert!(
+            !calls
+                .iter()
+                .any(|c| c.method == "Page.setWebLifecycleState")
+        );
+        assert!(calls.iter().any(|c| c.method == "Target.detachFromTarget"));
         Ok(())
     }
 }

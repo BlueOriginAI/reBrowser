@@ -444,10 +444,14 @@ fn allowed_service_edge(source: &str, target: &str) -> bool {
     matches!(
         (source, target),
         ("browser", "sessions")
-            | ("cockpit", "browser" | "sessions" | "profiles")
+            | (
+                "cockpit",
+                "browser" | "sessions" | "profiles" | "tab_dormancy"
+            )
             | ("recordings", "browser")
             | ("replay", "recordings")
             | ("tab_cleanup", "browser")
+            | ("tab_dormancy", "browser" | "cockpit" | "sessions")
             | ("skills", "harness" | "helpers" | "account_bridge")
             | ("skill_contributor", "skills" | "helpers" | "account_bridge")
             | ("reroute", "account_bridge")
