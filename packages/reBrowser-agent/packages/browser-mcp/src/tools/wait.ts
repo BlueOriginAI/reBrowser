@@ -49,7 +49,7 @@ export const wait = defineTool({
         ),
     })
     .strict(),
-  annotations: { title: 'Wait', readOnlyHint: true },
+  annotations: { title: 'Wait', readOnlyHint: true, destructiveHint: false },
   handler: async (args, ctx) => {
     const value = args.value === undefined ? undefined : String(args.value)
 

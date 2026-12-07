@@ -20,7 +20,11 @@ export const grep = defineTool({
       limit: z.number().optional().describe('Max matching lines (default 50).'),
     })
     .strict(),
-  annotations: { title: 'Search page', readOnlyHint: true },
+  annotations: {
+    title: 'Search page',
+    readOnlyHint: true,
+    destructiveHint: false,
+  },
   handler: async (args, ctx) => {
     let regex: RegExp
     try {

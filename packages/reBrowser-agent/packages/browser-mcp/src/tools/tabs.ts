@@ -21,7 +21,8 @@ export const tabs = defineTool({
     .strict(),
   annotations: {
     title: 'Manage tabs',
-    destructiveHint: true,
+    readOnlyHint: false,
+    destructiveHint: false,
     openWorldHint: true,
   },
   handler: async (args, ctx) => {

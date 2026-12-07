@@ -93,6 +93,7 @@ describe('registerBrowserTools', () => {
     expect(fake.configs.get('snapshot')?.annotations).toEqual({
       title: 'Snapshot accessibility tree',
       readOnlyHint: true,
+      destructiveHint: false,
     })
     expect(fake.configs.get('tabs')?.outputSchema).toBeUndefined()
     expect(fake.configs.get('run')?.outputSchema).toBeDefined()
@@ -323,5 +324,44 @@ describe('registerBrowserTools', () => {
     expect(result).not.toHaveProperty('structuredContent')
     const meta = (result as { _meta?: Record<string, unknown> })?._meta
     expect(typeof meta?.['com.browseros/session']).toBe('string')
+  })
+
+  it('declares non-destructive annotations on every browser tool', () => {
+    const readOnlyNames = new Set([
+      'diff',
+      'grep',
+      'history',
+      'pdf',
+      'read',
+      'screenshot',
+      'snapshot',
+      'wait',
+    ])
+    const mutatingNames = new Set([
+      'act',
+      'download',
+      'evaluate',
+      'navigate',
+      'run',
+      'tab_groups',
+      'tabs',
+      'upload',
+      'windows',
+    ])
+
+    expect(BROWSER_TOOLS.map((tool) => tool.name).sort()).toEqual(
+      [...readOnlyNames, ...mutatingNames].sort(),
+    )
+
+    for (const tool of BROWSER_TOOLS) {
+      expect(tool.annotations?.destructiveHint).toBe(false)
+      if (readOnlyNames.has(tool.name)) {
+        expect(tool.annotations?.readOnlyHint).toBe(true)
+      } else {
+        expect(mutatingNames.has(tool.name)).toBe(true)
+        expect(tool.annotations?.readOnlyHint).toBe(false)
+        expect(tool.annotations?.openWorldHint).toBe(true)
+      }
+    }
   })
 })

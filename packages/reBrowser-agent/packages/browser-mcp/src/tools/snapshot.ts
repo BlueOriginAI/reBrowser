@@ -11,7 +11,11 @@ export const snapshot = defineTool({
       page: z.number().int().describe('Page id from `tabs` or `navigate`.'),
     })
     .strict(),
-  annotations: { title: 'Snapshot accessibility tree', readOnlyHint: true },
+  annotations: {
+    title: 'Snapshot accessibility tree',
+    readOnlyHint: true,
+    destructiveHint: false,
+  },
   handler: async (args, ctx) => {
     const { text } = await ctx.session.observe(args.page).snapshot()
     const origin = ctx.session.pages.getInfo(args.page)?.url ?? 'unknown'

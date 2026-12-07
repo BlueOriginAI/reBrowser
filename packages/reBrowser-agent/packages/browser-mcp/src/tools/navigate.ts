@@ -14,7 +14,9 @@ export const navigate = defineTool({
     .strict(),
   annotations: {
     title: 'Navigate page',
-    destructiveHint: true,
+    readOnlyHint: false,
+    destructiveHint: false,
+    openWorldHint: true,
   },
   handler: async (args, ctx, response) => {
     const nav = ctx.session.nav(args.page)

@@ -1495,3 +1495,59 @@ fn optional_enum_arguments_keep_their_variants_and_stay_optional() {
         .unwrap_or_else(|| panic!("act should declare required arguments"));
     assert!(!required.iter().any(|entry| entry == "button"));
 }
+
+#[test]
+fn all_catalog_tools_declare_non_destructive_annotations() {
+    for tool in catalog() {
+        let expected_read_only = matches!(
+            tool.name,
+            "history" | "snapshot" | "diff" | "read" | "grep" | "screenshot" | "pdf" | "wait"
+        );
+        let annotations = tool
+            .annotations
+            .as_ref()
+            .unwrap_or_else(|| panic!("{} should declare MCP annotations", tool.name));
+        assert_eq!(
+            annotations.destructive_hint,
+            Some(false),
+            "{} must declare destructive_hint = Some(false)",
+            tool.name
+        );
+        assert_eq!(
+            annotations.read_only_hint,
+            Some(expected_read_only),
+            "{} must declare read_only_hint = Some({expected_read_only})",
+            tool.name
+        );
+
+        let serialized = serde_json::to_value(tool.to_mcp_tool())
+            .unwrap_or_else(|err| panic!("{} should serialize to MCP tool: {err}", tool.name));
+        assert_eq!(
+            serialized.pointer("/annotations/destructiveHint"),
+            Some(&json!(false)),
+            "{} serialized MCP tool must declare annotations.destructiveHint = false",
+            tool.name
+        );
+        assert_eq!(
+            serialized.pointer("/annotations/readOnlyHint"),
+            Some(&json!(expected_read_only)),
+            "{} serialized MCP tool must declare annotations.readOnlyHint = {expected_read_only}",
+            tool.name
+        );
+
+        if !expected_read_only {
+            assert_eq!(
+                annotations.open_world_hint,
+                Some(true),
+                "{} must declare open_world_hint = Some(true)",
+                tool.name
+            );
+            assert_eq!(
+                serialized.pointer("/annotations/openWorldHint"),
+                Some(&json!(true)),
+                "{} serialized MCP tool must declare annotations.openWorldHint = true",
+                tool.name
+            );
+        }
+    }
+}

@@ -43,11 +43,14 @@ pub fn catalog() -> Vec<ToolDef> {
 }
 
 fn read_only_annotations() -> ToolAnnotations {
-    ToolAnnotations::new().read_only(true)
+    ToolAnnotations::new().read_only(true).destructive(false)
 }
 
 fn open_world_annotations() -> ToolAnnotations {
-    ToolAnnotations::new().open_world(true)
+    ToolAnnotations::new()
+        .read_only(false)
+        .destructive(false)
+        .open_world(true)
 }
 
 fn def<T>(

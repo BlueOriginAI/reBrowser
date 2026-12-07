@@ -21,7 +21,9 @@ export const download = defineTool({
     .strict(),
   annotations: {
     title: 'Download from page',
-    destructiveHint: true,
+    readOnlyHint: false,
+    destructiveHint: false,
+    openWorldHint: true,
   },
   handler: async (args, ctx) => {
     const { session } = await ctx.session.pages.getSession(args.page)

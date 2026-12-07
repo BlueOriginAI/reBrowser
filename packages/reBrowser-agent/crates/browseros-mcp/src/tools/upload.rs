@@ -26,7 +26,12 @@ struct UploadArgs {
 }
 
 pub fn definition() -> crate::framework::ToolDef {
-    super::def::<UploadArgs>("upload", DESCRIPTION, None, handler)
+    super::def::<UploadArgs>(
+        "upload",
+        DESCRIPTION,
+        Some(super::open_world_annotations()),
+        handler,
+    )
 }
 
 fn handler<'a>(

@@ -24,7 +24,11 @@ export const pdf = defineTool({
         .describe('Use CSS page size when the page defines one.'),
     })
     .strict(),
-  annotations: { title: 'Save page as PDF', readOnlyHint: true },
+  annotations: {
+    title: 'Save page as PDF',
+    readOnlyHint: true,
+    destructiveHint: false,
+  },
   handler: async (args, ctx) => {
     const { session } = await ctx.session.pages.getSession(args.page)
     const { data } = await session.Page.printToPDF({

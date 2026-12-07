@@ -42,7 +42,8 @@ export const evaluate = defineTool({
     .strict(),
   annotations: {
     title: 'Run JavaScript in page',
-    destructiveHint: true,
+    readOnlyHint: false,
+    destructiveHint: false,
     openWorldHint: true,
   },
   handler: async (args, ctx) => {

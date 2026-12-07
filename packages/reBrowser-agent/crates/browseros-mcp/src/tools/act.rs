@@ -176,7 +176,12 @@ struct ActArgs {
 }
 
 pub fn definition() -> crate::framework::ToolDef {
-    super::def::<ActArgs>("act", DESCRIPTION, None, handler)
+    super::def::<ActArgs>(
+        "act",
+        DESCRIPTION,
+        Some(super::open_world_annotations()),
+        handler,
+    )
 }
 
 fn handler<'a>(

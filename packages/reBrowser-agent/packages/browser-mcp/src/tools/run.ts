@@ -58,7 +58,8 @@ export const run = defineTool({
   }),
   annotations: {
     title: 'Run browser SDK script',
-    destructiveHint: true,
+    readOnlyHint: false,
+    destructiveHint: false,
     openWorldHint: true,
   },
   handler: async (args, ctx) => {

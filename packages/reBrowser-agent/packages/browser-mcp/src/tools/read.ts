@@ -40,7 +40,11 @@ export const read = defineTool({
         .describe('For markdown reads, include image references.'),
     })
     .strict(),
-  annotations: { title: 'Read page content', readOnlyHint: true },
+  annotations: {
+    title: 'Read page content',
+    readOnlyHint: true,
+    destructiveHint: false,
+  },
   handler: async (args, ctx) => {
     const { session } = await ctx.session.pages.getSession(args.page)
     const code =

@@ -59,7 +59,8 @@ export const tab_groups = defineTool({
     .strict(),
   annotations: {
     title: 'Manage tab groups',
-    destructiveHint: true,
+    readOnlyHint: false,
+    destructiveHint: false,
     openWorldHint: true,
   },
   handler: async (args, ctx) => {

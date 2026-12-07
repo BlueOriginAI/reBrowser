@@ -20,7 +20,9 @@ export const upload = defineTool({
     .strict(),
   annotations: {
     title: 'Upload file to page',
-    destructiveHint: true,
+    readOnlyHint: false,
+    destructiveHint: false,
+    openWorldHint: true,
   },
   handler: async (args, ctx) => {
     const files = args.files ?? (args.file === undefined ? [] : [args.file])

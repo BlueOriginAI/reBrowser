@@ -32,7 +32,12 @@ struct NavigateArgs {
 }
 
 pub fn definition() -> crate::framework::ToolDef {
-    super::def::<NavigateArgs>("navigate", DESCRIPTION, None, handler)
+    super::def::<NavigateArgs>(
+        "navigate",
+        DESCRIPTION,
+        Some(super::open_world_annotations()),
+        handler,
+    )
 }
 
 fn handler<'a>(

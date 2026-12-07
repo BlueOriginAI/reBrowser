@@ -69,7 +69,11 @@ export const screenshot = defineTool({
         ),
     })
     .strict(),
-  annotations: { title: 'Take screenshot', readOnlyHint: true },
+  annotations: {
+    title: 'Take screenshot',
+    readOnlyHint: true,
+    destructiveHint: false,
+  },
   handler: async (args, ctx) => {
     const fullPage = args.fullPage ?? false
     const captureOptions: ScreenshotCaptureOptions = {

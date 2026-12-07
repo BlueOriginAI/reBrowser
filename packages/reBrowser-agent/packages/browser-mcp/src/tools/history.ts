@@ -27,6 +27,7 @@ export const history = defineTool({
   annotations: {
     title: 'Get recent browser history',
     readOnlyHint: true,
+    destructiveHint: false,
   },
   handler: async (args, ctx) => {
     const { entries } = (await ctx.session.cdp('History.getRecent', {

@@ -31,7 +31,12 @@ struct DownloadArgs {
 }
 
 pub fn definition() -> crate::framework::ToolDef {
-    super::def::<DownloadArgs>("download", DESCRIPTION, None, handler)
+    super::def::<DownloadArgs>(
+        "download",
+        DESCRIPTION,
+        Some(super::open_world_annotations()),
+        handler,
+    )
 }
 
 fn handler<'a>(
