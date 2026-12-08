@@ -76,7 +76,7 @@
 
 ## 正式签名与 Apple 公证
 
-1. 核验自己的 Developer ID Application 身份和对应团队，按内部组件到外部 app 的顺序签名，使用安全时间戳及正式 Hardened Runtime/JIT 配置。
+1. 核验自己的 Developer ID Application 身份和对应团队，按内部组件到外部 app 的顺序签名，使用安全时间戳及正式 Hardened Runtime/JIT 配置。签名前必须将外层 `Contents/Info.plist` 中的 `CFBundleVersion` 写为 `10000.<projectVersion>.0`、`CFBundleShortVersionString` 写为 `<projectVersion>`（与 `bos_build/steps/sign/macos.py` 中 `_stamp_update_versions` 及 `appcast-claw.xml` 的 `<sparkle:version>` 保持一致），避免 Sparkle 每小时因版本号不匹配重复下载覆盖。
 2. 不沿用本地 ad-hoc Renderer/GPU 为无 Team ID framework 增加的开发用 library-validation 例外；正式同团队签名应能正常验证。后端既有 entitlement 按实际功能核验，不盲目删减。
 3. 使用已在本机钥匙串保存且验证可用的 notarytool profile。Remocode 系列应用可使用本机已有 `remocode-notary`；这个名称不是凭据，凭据内容不写入仓库。
 4. 上传必须以 `notarytool submit` 退出码 0 和 `Successfully uploaded file` 回执为准，立即保存提交 ID；仅有 ID 或 `In Progress` 不证明分片上传已经完成。网络不稳定时可使用 `--no-s3-acceleration`；失败先核对已有回执和历史，不盲目重复上传。

@@ -14,6 +14,7 @@
 import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 const REPO = "BlueOriginAI/reBrowser";
@@ -24,7 +25,7 @@ const KEYCHAIN_ACCOUNT = process.env.USER || "ai";
 const PKCS8_ED25519_PREFIX = Buffer.from("302e020100300506032b657004220420", "hex");
 
 function parseArgs(argv) {
-  const args = { publish: false, notes: "" };
+  const args = { publish: false, notes: "", skipPlistCheck: false };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === "--version") args.version = argv[++i];
@@ -32,13 +33,60 @@ function parseArgs(argv) {
     else if (k === "--notes") args.notes = argv[++i];
     else if (k === "--notes-file") args.notes = fs.readFileSync(argv[++i], "utf8").trim();
     else if (k === "--publish") args.publish = true;
+    else if (k === "--skip-plist-check") args.skipPlistCheck = true;
     else if (k === "--arch") args.arch = argv[++i];
   }
   if (!args.version || !args.dmg) {
-    console.error("Usage: publish-sparkle-appcast.mjs --version <x.y.z> --dmg <path> [--notes <text>] [--publish]");
+    console.error("Usage: publish-sparkle-appcast.mjs --version <x.y.z> --dmg <path> [--notes <text>] [--publish] [--skip-plist-check]");
     process.exit(1);
   }
   return args;
+}
+
+function verifyDmgBundleVersions(dmgPath, expectedBundleVersion, expectedShortVersion) {
+  if (process.platform !== "darwin") {
+    return;
+  }
+  const mountPoint = fs.mkdtempSync(path.join(os.tmpdir(), "rebrowser-appcast-check-"));
+  let attached = false;
+  try {
+    execFileSync(
+      "hdiutil",
+      ["attach", "-readonly", "-nobrowse", "-mountpoint", mountPoint, dmgPath],
+      { stdio: ["ignore", "ignore", "pipe"] },
+    );
+    attached = true;
+    const plistPath = path.join(mountPoint, "reBrowser.app/Contents/Info.plist");
+    const actualBundleVersion = execFileSync(
+      "/usr/libexec/PlistBuddy",
+      ["-c", "Print :CFBundleVersion", plistPath],
+      { encoding: "utf8" },
+    ).trim();
+    const actualShortVersion = execFileSync(
+      "/usr/libexec/PlistBuddy",
+      ["-c", "Print :CFBundleShortVersionString", plistPath],
+      { encoding: "utf8" },
+    ).trim();
+    if (actualBundleVersion !== expectedBundleVersion) {
+      throw new Error(
+        `DMG Info.plist CFBundleVersion mismatch: ${actualBundleVersion} != ${expectedBundleVersion}`,
+      );
+    }
+    if (actualShortVersion !== expectedShortVersion) {
+      throw new Error(
+        `DMG Info.plist CFBundleShortVersionString mismatch: ${actualShortVersion} != ${expectedShortVersion}`,
+      );
+    }
+  } finally {
+    if (attached) {
+      try {
+        execFileSync("hdiutil", ["detach", mountPoint], { stdio: "ignore" });
+      } catch {
+        execFileSync("hdiutil", ["detach", "-force", mountPoint], { stdio: "ignore" });
+      }
+    }
+    fs.rmSync(mountPoint, { recursive: true, force: true });
+  }
 }
 
 function loadPrivateKey() {
@@ -109,6 +157,10 @@ function renderAppcast({ version, dmgFilename, dmgLength, edSignature, notes, pu
 const args = parseArgs(process.argv.slice(2));
 const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const dmgPath = path.resolve(args.dmg);
+const expectedBundleVersion = `10000.${args.version}.0`;
+if (!args.skipPlistCheck) {
+  verifyDmgBundleVersions(dmgPath, expectedBundleVersion, args.version);
+}
 const dmgData = fs.readFileSync(dmgPath);
 const { privKey, pubKey, pubB64 } = loadPrivateKey();
 const sig = crypto.sign(null, dmgData, privKey);
