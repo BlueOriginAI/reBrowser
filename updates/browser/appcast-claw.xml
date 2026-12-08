@@ -7,32 +7,32 @@
     <language>en</language>
 
     <item>
-      <title>reBrowser 0.1.16</title>
+      <title>reBrowser 0.1.17</title>
       <description sparkle:format="plain-text">适用于 Apple Silicon Mac。打开 DMG，将 reBrowser 拖入「应用程序」。
 
-- **全量 MCP 工具注解显式对齐（免重复审批弹窗）**：
-  - 在 Rust（`crates/browseros-mcp`）与 TypeScript（`packages/browser-mcp`）双端为全部 17 个浏览器 MCP 工具显式补齐 `destructiveHint: false` 与准确的 `readOnlyHint` 声明（连同 `name_session`、`save_skill`、`mark_skill_run` 共计 20 个工具全量显式声明 `destructiveHint: false`）：
-    - 8 个只读与查询类工具（`readOnlyHint: true, destructiveHint: false`）：`history`、`snapshot`、`diff`、`read`、`grep`、`screenshot`、`pdf`、`wait`；
-    - 9 个状态操作与开放世界工具（`readOnlyHint: false, destructiveHint: false, openWorldHint: true`）：`tabs`、`tab_groups`、`windows`、`navigate`、`act`、`download`、`upload`、`evaluate`、`run`；
-  - 新增 Rust 与 TypeScript 单元测试，在每次构建时锁定全部工具序列化的 `annotations.destructiveHint`、`readOnlyHint` 与 `openWorldHint` 契约。
+- **根治 Sparkle 每小时循环更新回滚问题**：
+  - 签名前将外层 `Contents/Info.plist` 的 `CFBundleVersion` 正确写入 `10000.0.1.17.0`、`CFBundleShortVersionString` 写入 `0.1.17`，与 `appcast-claw.xml` 的 `&lt;sparkle:version&gt;` 完全对齐，彻底消除旧版因 `CFBundleVersion=8163.137` 小于 feed 版本而每小时重复下载并触发替换回滚的问题；
+  - 在 `scripts/publish-sparkle-appcast.mjs` 中新增 DMG 挂载校验守卫，发布 appcast 前强制核验包内 `Info.plist` 版本号一致。
+- **保留全部 20 个 MCP 工具显式 `destructiveHint: false` 注解**：
+  - 延续 Rust 后端 `0.0.66` 与 TypeScript 双端全量非破坏性声明（8 个只读工具 `readOnlyHint: true, destructiveHint: false`；9 个操作工具 `readOnlyHint: false, destructiveHint: false, openWorldHint: true`；3 个本地会话/技能工具 `readOnlyHint: false, destructiveHint: false, idempotentHint: true`）。
 
 构建与验证信息：
-- 版本：`0.1.16`（Chromium `151.0.8163.137` / Rust 后端 `0.0.66` / 内置扩展 `0.2.44`）
+- 版本：`0.1.17`（Sparkle `10000.0.1.17.0` / Chromium `151.0.8163.137` / Rust 后端 `0.0.66` / 内置扩展 `0.2.44`）
 - 架构：`macOS arm64`
-- 源码提交：`c58b5dd997607cf3569a4f2f72efcad102b6afc8`
+- 源码提交：`725202693cef681693ac2554c194001eecd2c361`
 - 签名团队：`Developer ID Application: Cailai Lin (F2VPRQXFH4)`
-- App 公证：`1242f1f0-2a4f-445c-9ea7-3aa50cee2684`（Accepted &amp; Stapled）
-- DMG 公证：`ab549f7f-b196-435f-837c-3cecbc178f62`（Accepted &amp; Stapled）
-- DMG SHA256：`6a19f2aead857f94f4a5e72bf5af0233cc61c1f3b851c97bc42f5a01033f2605`
+- App 公证：`c272d7e3-cda4-41c2-8a45-6a5895f70223`（Accepted &amp; Stapled）
+- DMG 公证：`8969032f-0ec4-4360-a39f-0a3e2c538766`（Accepted &amp; Stapled）
+- DMG SHA256：`57bfa58539d2eb99331358522624fa91d4a78e3eeff25c5f2b07c27dc5b0027e`
 - 完整校验值与来源清单见 `SHA256SUMS` 与 `SOURCE.json`。</description>
-      <sparkle:version>10000.0.1.16.0</sparkle:version>
-      <sparkle:shortVersionString>0.1.16</sparkle:shortVersionString>
-      <pubDate>Mon, 07 Dec 2026 20:31:28 +0000</pubDate>
+      <sparkle:version>10000.0.1.17.0</sparkle:version>
+      <sparkle:shortVersionString>0.1.17</sparkle:shortVersionString>
+      <pubDate>Tue, 08 Dec 2026 01:26:25 +0000</pubDate>
       <link>https://rebrowser.remocode.cc/</link>
       <enclosure
-        url="https://github.com/BlueOriginAI/reBrowser/releases/download/v0.1.16/reBrowser-0.1.16-macos-arm64.dmg"
-        sparkle:edSignature="dA87hhLYWFkxF0IOtYwxsmS0YNFm3SAClJqiX/ZHCa8K7k/iTi04V6g+sjSMaFnlNs88qH9kvSLxm8O5FkdkCA=="
-        length="218067505"
+        url="https://github.com/BlueOriginAI/reBrowser/releases/download/v0.1.17/reBrowser-0.1.17-macos-arm64.dmg"
+        sparkle:edSignature="IOL7zcw3gMbMD3RR0zga0/ciOkNcEy/GdXfN0jrGKVKOTVeCEoDw83GFvZglmuPs3bAeriXBFYTWvLTduq5HCw=="
+        length="218067571"
         type="application/octet-stream" />
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
     </item>
