@@ -448,6 +448,7 @@ features:
       - chrome/browser/themes/BUILD.gn
       - chrome/browser/themes/theme_service.cc
       - chrome/browser/ui/browser_ui_prefs.cc
+      - chrome/browser/ui/extensions/extensions_toolbar_view_model.cc
       - chrome/browser/ui/views/extensions/extension_view_views.cc
       - chrome/browser/ui/views/infobars/infobar_container_view.cc
       - chrome/browser/ui/views/new_tab_footer/
