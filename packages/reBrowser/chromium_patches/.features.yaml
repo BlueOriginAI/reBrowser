@@ -463,6 +463,7 @@ features:
     description: "fix: chrome devtools protocol fixes"
     files:
       - chrome/browser/extensions/api/debugger/debugger_api.cc
+      - content/browser/devtools/protocol/browser_handler.cc
       - content/browser/devtools/protocol/target_handler.cc
 
   side-panel-fixes:
