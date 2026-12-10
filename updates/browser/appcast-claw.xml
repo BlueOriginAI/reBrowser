@@ -7,32 +7,32 @@
     <language>en</language>
 
     <item>
-      <title>reBrowser 0.1.18</title>
+      <title>reBrowser 0.1.19</title>
       <description sparkle:format="plain-text">适用于 Apple Silicon Mac。打开 DMG，将 reBrowser 拖入「应用程序」。
 
-- **修复无痕（OTR）配置关闭时的崩溃（issue #3）**：
-  - 崩溃栈为 `OffTheRecordProfileImpl` 析构 → `BrowserManagerService::Shutdown()` → `BrowserWidget` 析构 → `ToolbarActionView::RemovedFromWidget()`，`EXC_BAD_ACCESS`。
-  - 根因：`ToolbarActionsModel` 是 Profile 的 KeyedService，profile 关闭时它先于 `BrowserManagerService` 销毁，`ExtensionsToolbarViewModel::OnToolbarActionsModelShutdown()` 随即清空全部 action model；而工具栏按钮仍持有裸指针，稍后随窗口销毁访问已释放内存。
-  - 现在 action model 随视图模型一起释放，始终晚于工具栏视图销毁；快捷键注册（accelerator target）也随之在委托析构前正确注销。
+- **修复点击下载后文件消失的问题**：
+  - 现象：在可见浏览器里点击下载（例如即梦桌面版 DMG），文件实际已经下载完成，却落在 Playwright/CDP 客户端的临时 artifacts 目录，客户端断开后目录被删除，下载栏和「下载」文件夹里都看不到文件。
+  - 根因：Playwright 等 DevTools 客户端连接浏览器时会调用 `Browser.setDownloadBehavior`，把默认（可见）浏览器上下文的下载目录改到系统临时目录。
+  - 现在：默认上下文不再允许把下载目录改到系统临时目录，用户点击的下载回到浏览器自己的下载流程与目录；带 `browserContextId` 的 agent 上下文和 headless 模式不受影响，Agent 的隔离下载仍然可用。
 - **组件版本不变**：Chromium `151.0.8163.137`、Rust 后端 `0.0.66`、内置扩展 `0.2.44`，仅重新编译 Chromium 侧修复。
 
 构建与验证信息：
-- 版本：`0.1.18`（Sparkle `10000.0.1.18.0` / Chromium `151.0.8163.137` / Rust 后端 `0.0.66` / 内置扩展 `0.2.44`）
+- 版本：`0.1.19`（Sparkle `10000.0.1.19.0` / Chromium `151.0.8163.137` / Rust 后端 `0.0.66` / 内置扩展 `0.2.44`）
 - 架构：`macOS arm64`
-- 源码提交：`f2ae295d171685e9b739f038c2c344905928bf8e`
+- 源码提交：`1a7fc8c0a0aa21292bd2af17548ffcdba97329f2`
 - 签名团队：`Developer ID Application: Cailai Lin (F2VPRQXFH4)`
-- App 公证：`6eb27ee6-b27e-4c30-991d-ef38d8d70bfb`（Accepted &amp; Stapled）
-- DMG 公证：`10840ea0-419b-4aa1-85d7-ac2435891745`（Accepted &amp; Stapled）
-- DMG SHA256：`c2caf96446a1f4a9ae1312ae8f8ecb385ecb015a2946434018834b9c629e16ee`
+- App 公证：`ca6b59b5-1289-4382-ba05-8f5002d959f0`（Accepted &amp; Stapled）
+- DMG 公证：`07fe566a-f256-485b-b2cb-ec46484cc0c4`（Accepted &amp; Stapled）
+- DMG SHA256：`6f150494bdfe0f4d4d74c11d532ef70fb5dd11b3076541237847c594dc93a0e1`
 - 完整校验值与来源清单见 `SHA256SUMS` 与 `SOURCE.json`。</description>
-      <sparkle:version>10000.0.1.18.0</sparkle:version>
-      <sparkle:shortVersionString>0.1.18</sparkle:shortVersionString>
-      <pubDate>Thu, 10 Dec 2026 04:51:43 +0000</pubDate>
+      <sparkle:version>10000.0.1.19.0</sparkle:version>
+      <sparkle:shortVersionString>0.1.19</sparkle:shortVersionString>
+      <pubDate>Thu, 10 Dec 2026 11:15:43 +0000</pubDate>
       <link>https://rebrowser.remocode.cc/</link>
       <enclosure
-        url="https://github.com/BlueOriginAI/reBrowser/releases/download/v0.1.18/reBrowser-0.1.18-macos-arm64.dmg"
-        sparkle:edSignature="R99nOYp64rOb1YF2QlSTWTOSmr9ctV1jywft7MSEmHdrM6rJrkKig/TTB6HKgVW21Luttl2dIFewY8/jsAdOBw=="
-        length="217953004"
+        url="https://github.com/BlueOriginAI/reBrowser/releases/download/v0.1.19/reBrowser-0.1.19-macos-arm64.dmg"
+        sparkle:edSignature="ArQOEodb7uAMsKE7D9f6NFdCw3qeTD0BmXrCd30Ra/BSeETWfo9x6CfE5k1pV/TwQAsOKpfXf/BbfiPPuT2kDQ=="
+        length="218072914"
         type="application/octet-stream" />
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
     </item>
