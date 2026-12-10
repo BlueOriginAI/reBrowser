@@ -464,6 +464,8 @@ features:
     files:
       - chrome/browser/extensions/api/debugger/debugger_api.cc
       - content/browser/devtools/protocol/browser_handler.cc
+      - content/browser/devtools/protocol/devtools_download_manager_delegate.cc
+      - content/browser/devtools/protocol/devtools_download_manager_delegate.h
       - content/browser/devtools/protocol/target_handler.cc
 
   side-panel-fixes:
