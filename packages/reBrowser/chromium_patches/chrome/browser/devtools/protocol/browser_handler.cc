@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/devtools/protocol/browser_handler.cc b/chrome/browser/devtools/protocol/browser_handler.cc
-index ccf5dd29d87387ffed251ea944406722a87c2997..c4d79a5695ad5fdffda5875b6f9506e100bf4bb8 100644
+index ccf5dd29d8..ff46eed614 100644
 --- a/chrome/browser/devtools/protocol/browser_handler.cc
 +++ b/chrome/browser/devtools/protocol/browser_handler.cc
 @@ -8,18 +8,32 @@
@@ -83,7 +83,7 @@ index ccf5dd29d87387ffed251ea944406722a87c2997..c4d79a5695ad5fdffda5875b6f9506e1
    return protocol::Browser::Bounds::Create()
        .SetLeft(bounds.x())
        .SetTop(bounds.y())
-@@ -70,14 +101,406 @@ std::unique_ptr<protocol::Browser::Bounds> GetBrowserWindowBounds(
+@@ -70,14 +101,414 @@ std::unique_ptr<protocol::Browser::Bounds> GetBrowserWindowBounds(
        .Build();
  }
  
@@ -193,6 +193,12 @@ index ccf5dd29d87387ffed251ea944406722a87c2997..c4d79a5695ad5fdffda5875b6f9506e1
 +
 +  TabStripModel* tab_strip = bwi->GetTabStripModel();
 +
++  // Callers can pass a stale index: e.g. Navigate() may reroute a tab into a
++  // different window (PWA/app scope, popup, DevTools), leaving kNoTab here.
++  // TabStripModel's accessors CHECK the index, so never hand one through
++  // unchecked -- that aborts the whole browser process.
++  const bool has_index = tab_strip->ContainsIndex(tab_index);
++
 +  auto info = protocol::Browser::TabInfo::Create()
 +                  .SetTabId(sid.id())
 +                  .SetTargetId(host->GetId())
@@ -201,16 +207,18 @@ index ccf5dd29d87387ffed251ea944406722a87c2997..c4d79a5695ad5fdffda5875b6f9506e1
 +                  .SetIsActive(tab_strip->GetActiveWebContents() == wc)
 +                  .SetIsLoading(wc->IsLoading())
 +                  .SetLoadProgress(wc->GetLoadProgress())
-+                  .SetIsPinned(tab_strip->IsTabPinned(tab_index))
++                  .SetIsPinned(has_index && tab_strip->IsTabPinned(tab_index))
 +                  .SetIsHidden(false)
 +                  .SetWindowId(bwi->GetSessionID().id())
 +                  .SetIndex(tab_index)
 +                  .Build();
 +
-+  std::optional<tab_groups::TabGroupId> group =
-+      tab_strip->GetTabGroupForTab(tab_index);
-+  if (group.has_value()) {
-+    info->SetGroupId(SerializeGroupId(group.value()));
++  if (has_index) {
++    std::optional<tab_groups::TabGroupId> group =
++        tab_strip->GetTabGroupForTab(tab_index);
++    if (group.has_value()) {
++      info->SetGroupId(SerializeGroupId(group.value()));
++    }
 +  }
 +
 +  Profile* profile = Profile::FromBrowserContext(wc->GetBrowserContext());
@@ -492,7 +500,7 @@ index ccf5dd29d87387ffed251ea944406722a87c2997..c4d79a5695ad5fdffda5875b6f9506e1
  }
  
  BrowserHandler::~BrowserHandler() = default;
-@@ -88,8 +511,9 @@ Response BrowserHandler::GetWindowForTarget(
+@@ -88,8 +519,9 @@ Response BrowserHandler::GetWindowForTarget(
      std::unique_ptr<protocol::Browser::Bounds>* out_bounds) {
    auto host =
        content::DevToolsAgentHost::GetForId(target_id.value_or(target_id_));
@@ -503,7 +511,7 @@ index ccf5dd29d87387ffed251ea944406722a87c2997..c4d79a5695ad5fdffda5875b6f9506e1
    content::WebContents* web_contents = host->GetWebContents();
    if (!web_contents) {
      return Response::ServerError("No web contents in the target");
-@@ -118,12 +542,74 @@ Response BrowserHandler::GetWindowForTarget(
+@@ -118,12 +550,74 @@ Response BrowserHandler::GetWindowForTarget(
    return Response::Success();
  }
  
@@ -579,7 +587,7 @@ index ccf5dd29d87387ffed251ea944406722a87c2997..c4d79a5695ad5fdffda5875b6f9506e1
  
    *out_bounds = GetBrowserWindowBounds(window);
    return Response::Success();
-@@ -138,8 +624,9 @@ Response BrowserHandler::SetWindowBounds(
+@@ -138,8 +632,9 @@ Response BrowserHandler::SetWindowBounds(
      int window_id,
      std::unique_ptr<protocol::Browser::Bounds> window_bounds) {
    BrowserWindow* window = GetBrowserWindow(window_id);
@@ -590,7 +598,7 @@ index ccf5dd29d87387ffed251ea944406722a87c2997..c4d79a5695ad5fdffda5875b6f9506e1
    gfx::Rect bounds = window->GetBounds();
    const bool set_bounds = window_bounds->HasLeft() || window_bounds->HasTop() ||
                            window_bounds->HasWidth() ||
-@@ -295,3 +782,668 @@ protocol::Response BrowserHandler::AddPrivacySandboxEnrollmentOverride(
+@@ -295,3 +790,690 @@ protocol::Response BrowserHandler::AddPrivacySandboxEnrollmentOverride(
        net::SchemefulSite(url_to_add));
    return Response::Success();
  }
@@ -840,7 +848,29 @@ index ccf5dd29d87387ffed251ea944406722a87c2997..c4d79a5695ad5fdffda5875b6f9506e1
 +  TabStripModel* tab_strip = bwi->GetTabStripModel();
 +  int new_index = tab_strip->GetIndexOfWebContents(new_wc);
 +
-+  if (pinned.value_or(false) && new_index != TabStripModel::kNoTab) {
++  // Navigate() reroutes a tab into another window when `bwi` cannot host it
++  // (PWA/app scope, popup, DevTools window). Locate the window that actually
++  // owns the new contents instead of assuming it landed in `bwi`.
++  if (new_index == TabStripModel::kNoTab) {
++    ForEachCurrentBrowserWindowInterfaceOrderedByActivation(
++        [new_wc, &bwi, &new_index](BrowserWindowInterface* candidate) {
++          int idx =
++              candidate->GetTabStripModel()->GetIndexOfWebContents(new_wc);
++          if (idx != TabStripModel::kNoTab) {
++            bwi = candidate;
++            new_index = idx;
++            return false;
++          }
++          return true;
++        });
++    tab_strip = bwi->GetTabStripModel();
++  }
++
++  if (new_index == TabStripModel::kNoTab) {
++    return Response::ServerError("Failed to locate created tab");
++  }
++
++  if (pinned.value_or(false)) {
 +    new_index = tab_strip->SetTabPinned(new_index, true);
 +  }
 +
