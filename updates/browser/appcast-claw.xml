@@ -24,37 +24,5 @@
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
     </item>
 
-    <item>
-      <title>reBrowser 0.1.20</title>
-      <description sparkle:format="plain-text">适用于 Apple Silicon Mac。打开 DMG，将 reBrowser 拖入「应用程序」。
-
-- **修复下载气泡里「在文件夹中显示」和打开文件无反应**：
-  - 现象：下载完成后，悬停点文件夹按钮不会打开 Finder；点文件本身也无法打开，但文件其实存在。
-  - 根因：任何 CDP/Playwright 客户端连接后，Chromium 会把下载管理器 delegate 换成 `DevToolsDownloadManagerDelegate`。该代理只转发了下载目标与命名，没有转发 `ShowDownloadInShell` 和 `OpenDownload`，而基类实现是空函数，所以这两个操作在本会话内静默失效。
-  - 现在：两个调用都会转发给原始 delegate，文件夹按钮与打开文件恢复正常；Agent 自动化下载行为不变。
-- **保留上一版下载目录保护**：默认（可见）浏览器上下文仍不会把下载目录改到系统临时目录。
-- **组件版本不变**：Chromium `151.0.8163.137`、Rust 后端 `0.0.66`、内置扩展 `0.2.44`。
-
-构建与验证信息：
-- 版本：`0.1.20`（Sparkle `10000.0.1.20.0` / Chromium `151.0.8163.137` / Rust 后端 `0.0.66` / 内置扩展 `0.2.44`）
-- 架构：`macOS arm64`
-- 源码提交：`7c1cbc9786d315e329b51e72b580d9027d02a3f1`
-- 签名团队：`Developer ID Application: Cailai Lin (F2VPRQXFH4)`
-- App 公证：`6dfbe7e7-6890-4651-9beb-ed1e5e7778fe`（Accepted &amp; Stapled）
-- DMG 公证：`d3ca990d-d973-46ef-8936-ce5a25c0fe6f`（Accepted &amp; Stapled）
-- DMG SHA256：`4ac031f7a487239fafedd3c240d068a7b9962ef004a800e5eae6815a23dded9f`
-- 完整校验值与来源清单见 `SHA256SUMS` 与 `SOURCE.json`。</description>
-      <sparkle:version>10000.0.1.20.0</sparkle:version>
-      <sparkle:shortVersionString>0.1.20</sparkle:shortVersionString>
-      <pubDate>Thu, 10 Dec 2026 17:50:36 +0000</pubDate>
-      <link>https://rebrowser.remocode.cc/</link>
-      <enclosure
-        url="https://github.com/BlueOriginAI/reBrowser/releases/download/v0.1.20/reBrowser-0.1.20-macos-arm64.dmg"
-        sparkle:edSignature="a0mOjXxx/W2Tl3ZzZvEL355CkQ9U9qgumqlK2EwsM1R+yaGoh3LK+FKWpyWWujynL0bHU9fFInLLoQwXbT38AA=="
-        length="218066310"
-        type="application/octet-stream" />
-      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-    </item>
-
   </channel>
 </rss>
