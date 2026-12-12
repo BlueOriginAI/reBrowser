@@ -7,6 +7,24 @@
     <language>en</language>
 
     <item>
+      <title>reBrowser 0.1.21</title>
+      <description sparkle:format="plain-text">适用于 Apple Silicon Mac。打开 DMG，将 reBrowser 拖入「应用程序」。
+
+- 修复 Agent 从 popup、PWA/app 或 DevTools 窗口创建标签页时可能导致浏览器进程崩溃的问题。现在会定位标签页实际所在窗口，并在读取 pinned/group 状态前校验索引。
+- Chromium 151.0.8163.137 / Rust backend 0.0.66 / bundled extension 0.2.44。</description>
+      <sparkle:version>10000.0.1.21.0</sparkle:version>
+      <sparkle:shortVersionString>0.1.21</sparkle:shortVersionString>
+      <pubDate>Sat, 12 Dec 2026 10:39:51 GMT</pubDate>
+      <link>https://rebrowser.remocode.cc/</link>
+      <enclosure
+        url="https://github.com/BlueOriginAI/reBrowser/releases/download/v0.1.21/reBrowser-0.1.21-macos-arm64.dmg"
+        sparkle:edSignature="su0KWSmfWIsdRWLfsAPVtSLPH0Fn88qzDjVlkIkmEGIVGQMAv4o20UuqHyb8VmEiDWtj9dLk/OClwwoyvYEpCw=="
+        length="218070301"
+        type="application/octet-stream" />
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+    </item>
+
+    <item>
       <title>reBrowser 0.1.20</title>
       <description sparkle:format="plain-text">适用于 Apple Silicon Mac。打开 DMG，将 reBrowser 拖入「应用程序」。
 
