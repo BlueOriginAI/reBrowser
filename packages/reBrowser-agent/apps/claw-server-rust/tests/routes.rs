@@ -537,9 +537,10 @@ async fn mcp_name_session_lists_and_renames_while_disconnected() -> anyhow::Resu
         tool["annotations"],
         json!({
             "title": "Name session",
-            "readOnlyHint": false,
+            "readOnlyHint": true,
             "destructiveHint": false,
-            "idempotentHint": true
+            "idempotentHint": true,
+            "openWorldHint": false
         })
     );
     assert!(
