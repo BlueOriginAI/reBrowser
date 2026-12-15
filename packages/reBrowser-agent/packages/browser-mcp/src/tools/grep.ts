@@ -24,6 +24,8 @@ export const grep = defineTool({
     title: 'Search page',
     readOnlyHint: true,
     destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
   },
   handler: async (args, ctx) => {
     let regex: RegExp

@@ -28,6 +28,8 @@ export const history = defineTool({
     title: 'Get recent browser history',
     readOnlyHint: true,
     destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
   },
   handler: async (args, ctx) => {
     const { entries } = (await ctx.session.cdp('History.getRecent', {

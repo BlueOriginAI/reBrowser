@@ -15,6 +15,8 @@ export const snapshot = defineTool({
     title: 'Snapshot accessibility tree',
     readOnlyHint: true,
     destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
   },
   handler: async (args, ctx) => {
     const { text } = await ctx.session.observe(args.page).snapshot()

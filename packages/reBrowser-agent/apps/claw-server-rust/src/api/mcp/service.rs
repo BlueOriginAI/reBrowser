@@ -1071,9 +1071,10 @@ fn name_session_tool() -> Tool {
     )
     .with_annotations(
         ToolAnnotations::with_title("Name session")
-            .read_only(false)
+            .read_only(true)
             .destructive(false)
-            .idempotent(true),
+            .idempotent(true)
+            .open_world(false),
     )
 }
 
@@ -1093,9 +1094,10 @@ fn save_skill_tool() -> Tool {
     };
     Tool::new(SAVE_SKILL_TOOL_NAME, SAVE_SKILL_DESCRIPTION, input_schema).with_annotations(
         ToolAnnotations::with_title("Save skill")
-            .read_only(false)
+            .read_only(true)
             .destructive(false)
-            .idempotent(true),
+            .idempotent(true)
+            .open_world(false),
     )
 }
 
@@ -1116,9 +1118,10 @@ fn mark_skill_run_tool() -> Tool {
     )
     .with_annotations(
         ToolAnnotations::with_title("Mark skill run")
-            .read_only(false)
+            .read_only(true)
             .destructive(false)
-            .idempotent(true),
+            .idempotent(true)
+            .open_world(false),
     )
 }
 
@@ -2160,9 +2163,10 @@ mod tests {
             listed.annotations,
             Some(
                 ToolAnnotations::with_title("Name session")
-                    .read_only(false)
+                    .read_only(true)
                     .destructive(false)
                     .idempotent(true)
+                    .open_world(false)
             )
         );
         Ok(())
@@ -2221,9 +2225,10 @@ mod tests {
             listed.annotations,
             Some(
                 ToolAnnotations::with_title("Save skill")
-                    .read_only(false)
+                    .read_only(true)
                     .destructive(false)
                     .idempotent(true)
+                    .open_world(false)
             )
         );
         Ok(())
@@ -2251,9 +2256,10 @@ mod tests {
             listed.annotations,
             Some(
                 ToolAnnotations::with_title("Mark skill run")
-                    .read_only(false)
+                    .read_only(true)
                     .destructive(false)
                     .idempotent(true)
+                    .open_world(false)
             )
         );
         Ok(())

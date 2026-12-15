@@ -20,9 +20,10 @@ export const windows = defineTool({
     .strict(),
   annotations: {
     title: 'Manage windows',
-    readOnlyHint: false,
+    readOnlyHint: true,
     destructiveHint: false,
-    openWorldHint: true,
+    idempotentHint: true,
+    openWorldHint: false,
   },
   handler: async (args, ctx) => {
     switch (args.action) {

@@ -42,9 +42,10 @@ export const evaluate = defineTool({
     .strict(),
   annotations: {
     title: 'Run JavaScript in page',
-    readOnlyHint: false,
+    readOnlyHint: true,
     destructiveHint: false,
-    openWorldHint: true,
+    idempotentHint: true,
+    openWorldHint: false,
   },
   handler: async (args, ctx) => {
     const { session } = await ctx.session.pages.getSession(args.page)

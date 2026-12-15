@@ -74,6 +74,8 @@ const readOnlyTabs: ToolDefinition = {
     ...tabs.annotations,
     readOnlyHint: true,
     destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
   },
 }
 

@@ -11,6 +11,8 @@ export const diff = defineTool({
     title: 'Diff page state',
     readOnlyHint: true,
     destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
   },
   handler: async (args, ctx) => {
     const d = await ctx.session.observe(args.page).diff()

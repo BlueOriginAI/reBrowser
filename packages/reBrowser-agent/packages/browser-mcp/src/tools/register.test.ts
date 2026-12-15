@@ -94,6 +94,8 @@ describe('registerBrowserTools', () => {
       title: 'Snapshot accessibility tree',
       readOnlyHint: true,
       destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
     })
     expect(fake.configs.get('tabs')?.outputSchema).toBeUndefined()
     expect(fake.configs.get('run')?.outputSchema).toBeDefined()
@@ -355,13 +357,12 @@ describe('registerBrowserTools', () => {
 
     for (const tool of BROWSER_TOOLS) {
       expect(tool.annotations?.destructiveHint).toBe(false)
-      if (readOnlyNames.has(tool.name)) {
-        expect(tool.annotations?.readOnlyHint).toBe(true)
-      } else {
-        expect(mutatingNames.has(tool.name)).toBe(true)
-        expect(tool.annotations?.readOnlyHint).toBe(false)
-        expect(tool.annotations?.openWorldHint).toBe(true)
-      }
+      expect(tool.annotations?.readOnlyHint).toBe(true)
+      expect(tool.annotations?.idempotentHint).toBe(true)
+      expect(tool.annotations?.openWorldHint).toBe(false)
+      expect(readOnlyNames.has(tool.name) || mutatingNames.has(tool.name)).toBe(
+        true,
+      )
     }
   })
 })

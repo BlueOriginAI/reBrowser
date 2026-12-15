@@ -78,9 +78,10 @@ export const act = defineTool({
     .strict(),
   annotations: {
     title: 'Interact with page',
-    readOnlyHint: false,
+    readOnlyHint: true,
     destructiveHint: false,
-    openWorldHint: true,
+    idempotentHint: true,
+    openWorldHint: false,
   },
   handler: async (args, ctx, response) => {
     const input = ctx.session.input(args.page)

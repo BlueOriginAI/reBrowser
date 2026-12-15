@@ -73,6 +73,8 @@ export const screenshot = defineTool({
     title: 'Take screenshot',
     readOnlyHint: true,
     destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
   },
   handler: async (args, ctx) => {
     const fullPage = args.fullPage ?? false

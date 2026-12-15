@@ -44,6 +44,8 @@ export const read = defineTool({
     title: 'Read page content',
     readOnlyHint: true,
     destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
   },
   handler: async (args, ctx) => {
     const { session } = await ctx.session.pages.getSession(args.page)

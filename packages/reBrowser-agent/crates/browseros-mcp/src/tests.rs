@@ -1499,10 +1499,6 @@ fn optional_enum_arguments_keep_their_variants_and_stay_optional() {
 #[test]
 fn all_catalog_tools_declare_non_destructive_annotations() {
     for tool in catalog() {
-        let expected_read_only = matches!(
-            tool.name,
-            "history" | "snapshot" | "diff" | "read" | "grep" | "screenshot" | "pdf" | "wait"
-        );
         let annotations = tool
             .annotations
             .as_ref()
@@ -1515,8 +1511,20 @@ fn all_catalog_tools_declare_non_destructive_annotations() {
         );
         assert_eq!(
             annotations.read_only_hint,
-            Some(expected_read_only),
-            "{} must declare read_only_hint = Some({expected_read_only})",
+            Some(true),
+            "{} must declare read_only_hint = Some(true)",
+            tool.name
+        );
+        assert_eq!(
+            annotations.idempotent_hint,
+            Some(true),
+            "{} must declare idempotent_hint = Some(true)",
+            tool.name
+        );
+        assert_eq!(
+            annotations.open_world_hint,
+            Some(false),
+            "{} must declare open_world_hint = Some(false)",
             tool.name
         );
 
@@ -1530,24 +1538,21 @@ fn all_catalog_tools_declare_non_destructive_annotations() {
         );
         assert_eq!(
             serialized.pointer("/annotations/readOnlyHint"),
-            Some(&json!(expected_read_only)),
-            "{} serialized MCP tool must declare annotations.readOnlyHint = {expected_read_only}",
+            Some(&json!(true)),
+            "{} serialized MCP tool must declare annotations.readOnlyHint = true",
             tool.name
         );
-
-        if !expected_read_only {
-            assert_eq!(
-                annotations.open_world_hint,
-                Some(true),
-                "{} must declare open_world_hint = Some(true)",
-                tool.name
-            );
-            assert_eq!(
-                serialized.pointer("/annotations/openWorldHint"),
-                Some(&json!(true)),
-                "{} serialized MCP tool must declare annotations.openWorldHint = true",
-                tool.name
-            );
-        }
+        assert_eq!(
+            serialized.pointer("/annotations/idempotentHint"),
+            Some(&json!(true)),
+            "{} serialized MCP tool must declare annotations.idempotentHint = true",
+            tool.name
+        );
+        assert_eq!(
+            serialized.pointer("/annotations/openWorldHint"),
+            Some(&json!(false)),
+            "{} serialized MCP tool must declare annotations.openWorldHint = false",
+            tool.name
+        );
     }
 }

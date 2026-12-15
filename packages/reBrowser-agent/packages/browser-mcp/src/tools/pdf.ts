@@ -28,6 +28,8 @@ export const pdf = defineTool({
     title: 'Save page as PDF',
     readOnlyHint: true,
     destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
   },
   handler: async (args, ctx) => {
     const { session } = await ctx.session.pages.getSession(args.page)
