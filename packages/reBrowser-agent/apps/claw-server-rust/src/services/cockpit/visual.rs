@@ -7,6 +7,7 @@ use crate::{
         cockpit::{TabActivityRecord, TabActivityService},
         sessions::{Session, Sessions},
         tab_dormancy::TabDormancyService,
+        takeover::TakeoverService,
     },
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -59,6 +60,7 @@ pub struct SessionVisualService {
     browser: Arc<BrowserService>,
     tab_activity: Arc<TabActivityService>,
     tab_dormancy: Option<Arc<TabDormancyService>>,
+    takeover: Option<Arc<TakeoverService>>,
     /// Entries retain the process-wide capture slot until the underlying CDP task resolves, even
     /// after caller timeout, so stuck tasks cannot escape the concurrency bound.
     in_flight: Arc<InFlightCaptures>,
@@ -72,6 +74,7 @@ impl SessionVisualService {
         browser: Arc<BrowserService>,
         tab_activity: Arc<TabActivityService>,
         tab_dormancy: Option<Arc<TabDormancyService>>,
+        takeover: Option<Arc<TakeoverService>>,
     ) -> Arc<Self> {
         Arc::new(Self {
             sessions,
@@ -79,6 +82,7 @@ impl SessionVisualService {
             browser,
             tab_activity,
             tab_dormancy,
+            takeover,
             in_flight: Arc::new(InFlightCaptures::default()),
         })
     }
@@ -122,6 +126,11 @@ impl SessionVisualService {
         };
         if let Some(dormancy) = &self.tab_dormancy
             && dormancy.is_frozen(PageId(candidate.page_id)).await
+        {
+            return Ok(None);
+        }
+        if let Some(takeover) = &self.takeover
+            && takeover.is_chrome_tab_taken_over(candidate.tab_id)
         {
             return Ok(None);
         }

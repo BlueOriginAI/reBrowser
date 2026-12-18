@@ -32,6 +32,7 @@ mod sessions;
 mod settings;
 mod skills;
 mod system;
+mod takeover;
 
 /// UTF-8 request-body ceiling enforced before recording ingest and advertised by
 /// `/api/v1/system` so the relay can reject oversized queued batches before POSTing.
@@ -119,6 +120,16 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/v1/reroute/state", get(reroute::state))
         .route("/api/v1/reroute/target", put(reroute::set_target))
         .route("/api/v1/reroute/preferences", put(reroute::set_preferences))
+        .route("/api/v1/takeover/tabs", get(takeover::list_tabs))
+        .route("/api/v1/takeover/tabs/{tab_id}/ws", get(takeover::tab_ws))
+        .route("/api/v1/takeover/status", get(takeover::status))
+        .route("/api/v1/takeover/stop", post(takeover::stop))
+        .route("/api/v1/takeover/handoffs", get(takeover::list_handoffs))
+        .route(
+            "/api/v1/takeover/handoffs/{handoff_id}/resolve",
+            post(takeover::resolve_handoff),
+        )
+        .route("/api/v1/takeover/events", get(takeover::events))
         .nest_service(
             "/mcp",
             Router::new()

@@ -25,6 +25,7 @@ use crate::{
         skill_runs::SkillRunService,
         skills::SkillService,
         tab_dormancy::{DormancyPolicy, TabDormancyService},
+        takeover::TakeoverService,
     },
     storage::JsonStore,
 };
@@ -60,6 +61,7 @@ pub struct AppState {
     pub session_efficiency: Arc<SessionEfficiencyService>,
     pub browser: Arc<BrowserService>,
     pub tab_dormancy: Arc<TabDormancyService>,
+    pub takeover: Arc<TakeoverService>,
     pub visuals: Arc<SessionVisualService>,
     pub cockpit: Arc<CockpitQuery>,
     pub shutdown: ShutdownHandle,
@@ -198,12 +200,14 @@ impl AppState {
                 let _ = session_efficiency.queue_finalize(session_id);
             }
         }));
+        let takeover = TakeoverService::new(browser.clone());
         let visuals = SessionVisualService::new(
             sessions.clone(),
             session_tabs.clone(),
             browser.clone(),
             tab_activity.clone(),
             Some(tab_dormancy.clone()),
+            Some(takeover.clone()),
         );
         let audit_worker = AuditWorker::new(audit_log.clone());
         sessions.set_audit_flush_hook(Arc::new({
@@ -256,6 +260,7 @@ impl AppState {
             session_efficiency,
             browser,
             tab_dormancy,
+            takeover,
             visuals,
             cockpit,
             shutdown: ShutdownHandle::new(),

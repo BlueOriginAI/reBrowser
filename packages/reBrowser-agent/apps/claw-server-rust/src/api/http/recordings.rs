@@ -36,6 +36,11 @@ pub(super) async fn append_document_events(
             "recording tab, document, batch, and gap headers are invalid",
         ));
     }
+    if state.takeover.is_chrome_tab_taken_over(tab_id) {
+        // Silently drop recording batches while a user is actively taking over
+        // this tab so passwords, 2FA codes, and private inputs never touch disk.
+        return Ok(Json(AppendRecordingEventsResponse::new(0, false)));
+    }
     let parsed = parse_recording_events(&body);
     let outcome = state
         .recording_ingest

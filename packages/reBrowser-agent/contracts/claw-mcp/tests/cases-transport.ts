@@ -15,6 +15,7 @@ const EXPECTED_TOOLS = [
   'grep',
   'history',
   'mark_skill_run',
+  'request_human_takeover',
   'name_session',
   'navigate',
   'pdf',

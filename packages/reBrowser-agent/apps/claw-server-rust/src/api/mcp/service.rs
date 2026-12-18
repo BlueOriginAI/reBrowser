@@ -70,6 +70,8 @@ const SAVE_SKILL_TOOL_NAME: &str = "save_skill";
 const SAVE_SKILL_DESCRIPTION: &str = "When you finish a repeatable browser task the user is likely to run again, save it as a reBrowser skill so it can be re-run by name later; save genuinely repeatable, user-valuable tasks, not one-offs. Give a lowercase-hyphen name, a one-line description, the ordered steps, and any shortcuts learned this run. In the steps, name the exact browser SDK calls you actually used this session (e.g. browser.wait, browser.read, browser.pages.newPage) so a later run reuses them verbatim; never invent, rename, or guess a method that is not in the run tool's SDK (there is no browser.waitFor, for example). The skill is saved and linked into your agents under a neo- prefix (neo-<name>) so it never clobbers your own skills and you can list them all by typing /neo; a name given without the prefix is namespaced automatically. Call again with the same name to update it in place.";
 const MARK_SKILL_RUN_TOOL_NAME: &str = "mark_skill_run";
 const MARK_SKILL_RUN_DESCRIPTION: &str = "Mark this browser session as a run of a saved skill so reBrowser records the run and its cost once the session ends. Call this once, at the start, when you are running a skill, with the skill's name.";
+const REQUEST_HUMAN_TAKEOVER_TOOL_NAME: &str = "request_human_takeover";
+const REQUEST_HUMAN_TAKEOVER_DESCRIPTION: &str = "Pause and ask the user to take over a specific browser tab (for example, to enter a password, complete 2FA, authorize OAuth, or solve a CAPTCHA). Blocks until the user clicks Done/Cancel in Remocode (or until timeoutSeconds elapses). Never ask the user to paste passwords into chat.";
 
 /// Owns one MCP transport lifetime. Drop best-effort schedules removal of a started
 /// server session, which records its end and begins retained-group handling.
@@ -79,6 +81,7 @@ pub struct ClawMcpService {
     name_session_tool: Tool,
     save_skill_tool: Tool,
     mark_skill_run_tool: Tool,
+    request_human_takeover_tool: Tool,
     output_files: OutputFileAccess,
     lifecycle: Arc<Mutex<ServiceLifecycle>>,
     fallback_session_id: SessionId,
@@ -114,6 +117,7 @@ impl ClawMcpService {
             name_session_tool: name_session_tool(),
             save_skill_tool: save_skill_tool(),
             mark_skill_run_tool: mark_skill_run_tool(),
+            request_human_takeover_tool: request_human_takeover_tool(),
             output_files: browseros_mcp::output_file::create_browser_output_file_access(),
             lifecycle: Arc::new(Mutex::new(ServiceLifecycle::default())),
             fallback_session_id: SessionId::new(format!("stdio-{}", Ulid::new())),
@@ -146,6 +150,7 @@ impl ClawMcpService {
         tools.push(decorate(self.name_session_tool.clone()));
         tools.push(decorate(self.save_skill_tool.clone()));
         tools.push(decorate(self.mark_skill_run_tool.clone()));
+        tools.push(decorate(self.request_human_takeover_tool.clone()));
         tools
     }
 
@@ -348,6 +353,124 @@ impl ClawMcpService {
         {
             warn!(error = %error, "local tool audit submission failed");
         }
+        finish_local_dispatch(started.session.as_ref(), &dispatch_id, result)
+            .await
+            .into_call_tool_result()
+    }
+
+    async fn call_request_human_takeover(
+        &self,
+        started: &StartedSession,
+        raw_args: &Value,
+        client_cancel: CancellationToken,
+    ) -> CallToolResult {
+        let dispatch_id = DispatchId::new();
+        let dispatch_cancel = CancellationToken::new();
+        if !started
+            .session
+            .try_register_dispatch(dispatch_id.clone(), dispatch_cancel.clone())
+            .await
+        {
+            return CallToolResult::error(vec![rmcp::model::ContentBlock::text(
+                "reBrowser session is no longer live",
+            )]);
+        }
+        let started_at = StdInstant::now();
+        let linked = linked_cancel_token(started.session.child_token(), client_cancel, dispatch_cancel);
+        let tab_id = raw_args
+            .get("tabId")
+            .or_else(|| raw_args.get("page"))
+            .or_else(|| raw_args.get("pageId"))
+            .and_then(Value::as_i64);
+        let reason = raw_args
+            .get("reason")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| s.chars().take(400).collect::<String>());
+        let timeout_secs = raw_args
+            .get("timeoutSeconds")
+            .or_else(|| raw_args.get("timeoutSec"))
+            .and_then(Value::as_u64)
+            .unwrap_or(crate::services::takeover::DEFAULT_HANDOFF_TIMEOUT_SECS);
+
+        let result = match (tab_id, reason) {
+            (Some(id), Some(reason)) => {
+                match self
+                    .state
+                    .takeover
+                    .create_handoff(id, reason.clone(), Some(started.agent_label.clone()), timeout_secs)
+                    .await
+                {
+                    Ok((handoff, rx)) => {
+                        let wait_duration = std::time::Duration::from_secs(timeout_secs.clamp(
+                            crate::services::takeover::MIN_HANDOFF_TIMEOUT_SECS,
+                            crate::services::takeover::MAX_HANDOFF_TIMEOUT_SECS,
+                        ));
+                        let outcome = tokio::select! {
+                            biased;
+                            () = linked.cancelled() => {
+                                self.state.takeover.remove_handoff(&handoff.id).await;
+                                ToolResult::error("Human takeover request was cancelled.")
+                            }
+                            () = tokio::time::sleep(wait_duration) => {
+                                self.state.takeover.remove_handoff(&handoff.id).await;
+                                ToolResult::error(format!(
+                                    "Human takeover timed out after {} seconds on tab #{}.",
+                                    wait_duration.as_secs(),
+                                    handoff.page_id
+                                ))
+                            }
+                            res = rx => match res {
+                                Ok(resolution) => match resolution.outcome {
+                                    crate::services::takeover::HandoffOutcome::Completed => {
+                                        let suffix = resolution
+                                            .note
+                                            .as_deref()
+                                            .map(str::trim)
+                                            .filter(|s| !s.is_empty())
+                                            .map(|n| format!(" Note: {n}"))
+                                            .unwrap_or_default();
+                                        ToolResult::text(
+                                            format!("Human takeover completed on tab #{}. You may inspect the page and continue.{suffix}", handoff.page_id),
+                                            None,
+                                        )
+                                    }
+                                    crate::services::takeover::HandoffOutcome::Cancelled => {
+                                        ToolResult::error(format!(
+                                            "User cancelled human takeover on tab #{}.",
+                                            handoff.page_id
+                                        ))
+                                    }
+                                },
+                                Err(_) => ToolResult::error("Human takeover request ended unexpectedly."),
+                            }
+                        };
+                        let sanitized_args = json!({
+                            "tabId": handoff.page_id,
+                            "reason": reason,
+                        });
+                        let _ = record_local_tool_dispatch(
+                            &self.state,
+                            LocalToolDispatch {
+                                session: &started.session,
+                                agent_label: &started.agent_label,
+                                tool_name: REQUEST_HUMAN_TAKEOVER_TOOL_NAME,
+                                raw_args: &sanitized_args,
+                                result: &outcome,
+                                duration_ms: i64::try_from(started_at.elapsed().as_millis()).unwrap_or(i64::MAX),
+                                dispatch_id: dispatch_id.clone(),
+                            },
+                        )
+                        .await;
+                        outcome
+                    }
+                    Err(err) => ToolResult::error(err.to_string()),
+                }
+            }
+            _ => ToolResult::error("tabId (integer) and reason (non-empty string) are required."),
+        };
+
         finish_local_dispatch(started.session.as_ref(), &dispatch_id, result)
             .await
             .into_call_tool_result()
@@ -737,6 +860,9 @@ impl ServerHandler for ClawMcpService {
         if name == MARK_SKILL_RUN_TOOL_NAME {
             return Some(with_session_arg(self.mark_skill_run_tool.clone()));
         }
+        if name == REQUEST_HUMAN_TAKEOVER_TOOL_NAME {
+            return Some(with_session_arg(self.request_human_takeover_tool.clone()));
+        }
         self.find_tool_index(name)
             .map(|index| with_session_arg(self.catalog[index].to_mcp_tool()))
     }
@@ -749,8 +875,14 @@ impl ServerHandler for ClawMcpService {
         let is_name_session = request.name == NAME_SESSION_TOOL_NAME;
         let is_save_skill = request.name == SAVE_SKILL_TOOL_NAME;
         let is_mark_skill_run = request.name == MARK_SKILL_RUN_TOOL_NAME;
+        let is_request_human_takeover = request.name == REQUEST_HUMAN_TAKEOVER_TOOL_NAME;
         let tool_index = self.find_tool_index(&request.name);
-        if !is_name_session && !is_save_skill && !is_mark_skill_run && tool_index.is_none() {
+        if !is_name_session
+            && !is_save_skill
+            && !is_mark_skill_run
+            && !is_request_human_takeover
+            && tool_index.is_none()
+        {
             return Err(McpError::method_not_found::<CallToolRequestMethod>());
         }
         let mut raw_args = request
@@ -833,6 +965,10 @@ impl ServerHandler for ClawMcpService {
             Ok(self.call_save_skill(&started, &raw_args).await)
         } else if is_mark_skill_run {
             Ok(self.call_mark_skill_run(&started, &raw_args).await)
+        } else if is_request_human_takeover {
+            Ok(self
+                .call_request_human_takeover(&started, &raw_args, context.ct.clone())
+                .await)
         } else {
             let Some(tool_index) = tool_index else {
                 unreachable!("catalog tool was validated before session resolution");
@@ -1122,6 +1258,44 @@ fn mark_skill_run_tool() -> Tool {
             .destructive(false)
             .idempotent(true)
             .open_world(false),
+    )
+}
+
+fn request_human_takeover_tool() -> Tool {
+    let Value::Object(input_schema) = json!({
+        "type": "object",
+        "properties": {
+            "tabId": {
+                "type": "integer",
+                "description": "The page or tab id to hand over to the user (e.g. 186)."
+            },
+            "reason": {
+                "type": "string",
+                "description": "Short, clear explanation of what the user needs to do (e.g. sign in with Apple ID and complete 2FA). Do not include secrets."
+            },
+            "timeoutSeconds": {
+                "type": "integer",
+                "minimum": 30,
+                "maximum": 3600,
+                "default": 600,
+                "description": "How long to wait for the user before timing out."
+            }
+        },
+        "required": ["tabId", "reason"]
+    }) else {
+        unreachable!();
+    };
+    Tool::new(
+        REQUEST_HUMAN_TAKEOVER_TOOL_NAME,
+        REQUEST_HUMAN_TAKEOVER_DESCRIPTION,
+        input_schema,
+    )
+    .with_annotations(
+        ToolAnnotations::with_title("Request human takeover")
+            .read_only(true)
+            .destructive(false)
+            .idempotent(false)
+            .open_world(true),
     )
 }
 

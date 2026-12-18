@@ -80,8 +80,9 @@ pub(super) fn authorize_request(request: &Request) -> Result<RequestTrust, ()> {
     }
     let path = request.uri().path();
     let is_mcp = path == "/mcp" || path.starts_with("/mcp/");
-    // MCP is a native-client transport. Browser UI uses the protected REST API.
-    if is_mcp && (origin.is_some() || fetch_site.is_some()) {
+    let is_takeover = path == "/api/v1/takeover" || path.starts_with("/api/v1/takeover/");
+    // MCP and remote takeover are native-client transports only.
+    if (is_mcp || is_takeover) && (origin.is_some() || fetch_site.is_some()) {
         return Err(());
     }
     let cors_origin = match origin {
