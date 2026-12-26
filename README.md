@@ -6,15 +6,16 @@
 
 <h1>reBrowser</h1>
 
-<h3>The native AI-agent browser by Remocode</h3>
+<h3>Control your browser remotely like it's local — built for AI Agents</h3>
 
-<p>Your logins · Your tabs · Your machine</p>
+<p><strong>Remote Control Like Local</strong> · <strong>The Ultimate AI Agent Browser</strong> · Your logins · Your tabs · Your machine</p>
 
 <p>
   <a href="https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.0"><img src="https://img.shields.io/badge/release-v1.0.0-eb6637?style=flat-square" alt="Release v1.0.0" /></a>
+  <img src="https://img.shields.io/badge/Remote%20Control-LAN%20%7C%20Mesh%20%7C%20Relay-7c3aed?style=flat-square" alt="Remote Control Like Local" />
+  <img src="https://img.shields.io/badge/MCP-Streamable%20HTTP%20(15%20Tools)-2563eb?style=flat-square" alt="MCP Native" />
   <img src="https://img.shields.io/badge/macOS-Apple%20Silicon%20(arm64)-18181b?style=flat-square&logo=apple&logoColor=white" alt="macOS Apple Silicon" />
   <img src="https://img.shields.io/badge/Apple-Notarized%20%26%20Stapled-16a34a?style=flat-square" alt="Apple Notarized" />
-  <img src="https://img.shields.io/badge/MCP-Streamable%20HTTP-2563eb?style=flat-square" alt="MCP Native" />
 </p>
 
 <p>
@@ -28,9 +29,43 @@
 
 ---
 
-**reBrowser** is a native desktop browser built by **Remocode / BlueOriginAI** for AI-agent workflows. Sign in to your everyday tools once, and let **Claude Code**, **Codex**, **Cursor**, **Antigravity**, **VS Code**, **Zed**, or any MCP client automate tasks safely inside your real local browser sessions — with zero cloud cookie relays, colored native sidebar **Agent Tab Groups**, and a built-in real-time audit console.
+**reBrowser** by **Remocode / BlueOriginAI** combines two superpowers in one native desktop browser:
+
+1. **Remote Control Like Local** — Control your home or office browser from another computer or mobile device with near-native low latency, hardware-accelerated streaming, full native input (mouse, keyboard, IME, scroll, clipboard), automatic 3-tier routing (**LAN direct → private mesh → encrypted relay**), background wake, and **multi-device aggregated tabs** right inside the vertical sidebar.
+2. **The Ultimate AI Agent Browser** — Sign in once on your own machine and let **Claude Code**, **Codex**, **Cursor**, **Antigravity**, **VS Code**, **Zed**, or any MCP client automate directly inside your real authenticated sessions via native Streamable HTTP MCP (`http://127.0.0.1:9200/mcp`, 15 tools), with automatic colored sidebar **Agent Tab Groups**, zero-stall `alert`/`beforeunload` handling, and **one-click Remote Human Takeover** whenever an agent needs a login, 2FA, or approval.
 
 > **Repository notice**: This public repository is the official **release, documentation, and issue-tracking hub** for reBrowser. reBrowser is proprietary software (`All Rights Reserved`); see [LICENSE.PROPRIETARY](LICENSE.PROPRIETARY) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Remote Control Like Local — Built for AI Agents
+
+Headless bots hit login walls, get stuck on 2FA, and fail silently while you're away from your desk. **reBrowser** turns your real signed-in browser into a remotely controllable, agent-native workspace:
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Remote Control Like Local</strong>
+      <ul>
+        <li><strong>Near-native remote takeover</strong> — Hardware-accelerated video stream with native mouse, keyboard, CJK/system IME, smooth scroll, and clipboard sync.</li>
+        <li><strong>Automatic 3-tier routing</strong> — Seamlessly upgrades or falls back across <strong>LAN direct → private mesh → encrypted relay</strong>, with background wake support.</li>
+        <li><strong>Multi-device aggregated sidebar tabs</strong> — See and control tabs across all your signed-in Macs and devices in one unified vertical sidebar.</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <strong>Built for AI Agents</strong>
+      <ul>
+        <li><strong>Real authenticated sessions</strong> — Zero headless login walls; cookies and logins stay strictly on your own machine.</li>
+        <li><strong>Native Streamable HTTP MCP</strong> — Embedded Rust daemon (<code>http://127.0.0.1:9200/mcp</code>) exposing 15 tools with 1-click setup for 6 leading AI clients.</li>
+        <li><strong>Colored Sidebar Agent Tab Groups</strong> — Every MCP session gets its own labeled, color-coded group (<code>claude-code/research</code>, <code>cursor/qa-checkout</code>), auto-handled <code>beforeunload</code>/<code>alert</code> dialogs, and automatic group collapse on close.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+### The Seamless Human + Agent Workflow
+
+1. **Agent runs autonomously** on your signed-in home or office Mac — opening background tabs inside isolated, color-coded sidebar Agent Tab Groups without stealing focus or stalling on `beforeunload` popups.
+2. **One-click Remote Takeover anywhere** — When an agent hits a login, 2FA prompt, CAPTCHA, or sensitive approval, jump in immediately from another Mac, laptop, or mobile device with near-native responsiveness (LAN direct / private mesh / encrypted relay + hardware-encoded stream + full IME/keyboard/mouse/scroll), finish the step, and hand right back to the Agent.
+3. **Multi-Device Aggregated Tabs** — Browse, inspect, and control tabs across all your signed-in devices directly from the vertical sidebar, backed by a real-time searchable Activity audit log.
 
 ## Product Walkthrough
 
@@ -107,12 +142,14 @@ Expected `spctl` output: `accepted` with `source=Notarized Developer ID`.
 
 | Capability | Description |
 | --- | --- |
-| **Real Authenticated Sessions** | Agents automate inside your signed-in local browser profile — cookies and credentials never leave your machine. |
+| **Remote Control Like Local** | Hardware-accelerated low-latency remote takeover from another computer or mobile device with full native mouse, keyboard, IME, scroll, clipboard, background wake, and automatic 3-tier routing (**LAN direct → private mesh → encrypted relay**). |
+| **Multi-Device Tabs & Agent Hand-off** | View and control aggregated tabs across all your signed-in devices in the vertical sidebar; jump in remotely to complete logins, 2FA, or approvals and hand seamlessly back to your AI agent. |
+| **Real Authenticated Sessions** | Agents automate inside your signed-in local browser profile — no headless login walls, and cookies/credentials stay on your machine. |
 | **Native Rust MCP Daemon** | Embedded `rebrowser-daemon` serves Streamable HTTP MCP at `http://127.0.0.1:9200/mcp` with 15 native tools (`tabs`, `navigate`, `snapshot`, `act`, `read`, `grep`, `wait`, `evaluate`, `screenshot`, `pdf`, `upload`, `windows`, `tab_groups`, `name_session`, `run`). |
 | **Colored Sidebar Agent Tab Groups** | Tabs created by each MCP session are automatically placed in a labeled, color-coded native Chromium vertical sidebar group and auto-collapsed when the session ends. |
-| **Non-Blocking Reliability** | Background tab creation by default, automatic `alert`/`beforeunload` dialog handling, and `Target.closeTarget`-first cleanup prevent agents from stalling. |
+| **Non-Blocking Reliability** | Background tab creation by default, automatic `alert`/`beforeunload` dialog dismissal, and `Target.closeTarget`-first cleanup prevent agents from stalling. |
 | **Built-in Bilingual Cockpit** | Offline-safe New Tab console (`reBrowserCockpit`) featuring Light/Dark themes, English / 简体中文 toggle, live session monitor, 1-click MCP integration, and searchable audit logs. |
-| **Remocode Account & Pro Sync** | Native sign-in and cloud sync via [remocode.cc](https://remocode.cc), backed by Developer ID signing and Apple Notarization. |
+| **Remocode Account & Verified Distribution** | Native Remocode Account & Pro Sync via [remocode.cc](https://remocode.cc), backed by Apple Developer ID signing and full Apple Notarization. |
 
 ## Quick Start — Connect in 1 Click
 

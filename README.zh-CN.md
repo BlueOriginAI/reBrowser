@@ -6,15 +6,16 @@
 
 <h1>reBrowser</h1>
 
-<h3>Remocode 打造的原生 AI 智能体浏览器</h3>
+<h3>像本地一样远程操控浏览器 — 真正的 AI Agent 神器</h3>
 
-<p>你的登录态 · 你的标签页 · 你的本机</p>
+<p><strong>像本地一样远程操控</strong> · <strong>真正的 Agent 神器</strong> · 你的登录态 · 你的标签页 · 你的本机</p>
 
 <p>
   <a href="https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.0"><img src="https://img.shields.io/badge/版本-v1.0.0-eb6637?style=flat-square" alt="版本 v1.0.0" /></a>
+  <img src="https://img.shields.io/badge/远程操控-局域网直连%20%7C%20私有组网%20%7C%20加密中继-7c3aed?style=flat-square" alt="像本地一样远程操控" />
+  <img src="https://img.shields.io/badge/MCP-原生%20Streamable%20HTTP%20(15%20工具)-2563eb?style=flat-square" alt="原生 MCP" />
   <img src="https://img.shields.io/badge/macOS-Apple%20Silicon%20(arm64)-18181b?style=flat-square&logo=apple&logoColor=white" alt="macOS Apple Silicon" />
   <img src="https://img.shields.io/badge/Apple-已公证%20Notarized-16a34a?style=flat-square" alt="Apple 已公证" />
-  <img src="https://img.shields.io/badge/MCP-原生%20Streamable%20HTTP-2563eb?style=flat-square" alt="原生 MCP" />
 </p>
 
 <p>
@@ -28,9 +29,43 @@
 
 ---
 
-**reBrowser** 是由 **Remocode / BlueOriginAI** 打造的原生桌面 AI 智能体浏览器。在本地一次登录日常工具后，即可让 **Claude Code**、**Codex**、**Cursor**、**Antigravity**、**VS Code**、**Zed** 或任意 MCP 客户端直接复用你本机的真实浏览器会话安全执行任务——无需云端 Cookie 中转，配备原生彩色侧边栏 **智能体标签分组（Agent Tab Groups）** 与实时审计控制台。
+**reBrowser** 是由 **Remocode / BlueOriginAI** 打造的原生桌面浏览器，将两大杀手级能力融为一体：
+
+1. **像本地一样远程操控浏览器** — 侧边栏直接聚合多设备标签页，配合近原生低延迟远程接管（硬件加速推流、原生鼠标/键盘/中文输入法/滚轮/剪贴板、**局域网直连 → 私有组网 → 加密中继**三级自动路由、后台唤醒），无论身在何处，都能用另一台电脑或手机丝滑操控家中或办公室的浏览器。
+2. **真正的 AI Agent 神器** — 直接复用本机真实登录态（告别无头浏览器登录墙），内置原生 Streamable HTTP MCP 守护进程（`http://127.0.0.1:9200/mcp`，15 项原生工具），一键接入 **Claude Code**、**Codex**、**Cursor**、**Antigravity**、**VS Code**、**Zed**，自带原生侧边栏彩色 **智能体标签分组（Agent Tab Groups）**、自动处理 `alert`/`beforeunload` 弹窗不阻塞，更可在 Agent 遇到登录、2FA 验证或人工审批时**随时一键远程接管**。
 
 > **仓库说明**：本公开仓库为 reBrowser 的官方**版本发布、文档与问题反馈中心**。reBrowser 为专有商业软件（保留所有权利），详情请参阅 [LICENSE.PROPRIETARY](LICENSE.PROPRIETARY) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+## 核心亮点：像本地一样远程操控 × Agent 神器
+
+传统无头自动化一遇登录墙和二次验证就卡死，而你离开工位后又无法实时接手。**reBrowser** 把你真实登录的桌面浏览器变成随时可远程接管、专为智能体而生的原生工作台：
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>像本地一样远程操控浏览器</strong>
+      <ul>
+        <li><strong>近原生低延迟远程接管</strong> — 硬件加速视频流，完整支持原生鼠标、键盘、系统/中文输入法（IME）、顺滑滚动与剪贴板同步。</li>
+        <li><strong>三级智能自动路由</strong> — 自动在 <strong>局域网直连 → 私有组网 → 加密中继</strong> 间择优连接，并支持后台唤醒，随时随地连回你的主机浏览器。</li>
+        <li><strong>多设备侧边栏标签聚合</strong> — 在左侧垂直侧边栏直接查看并操控名下所有已登录设备的标签页，跨设备操作如同一台本机。</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <strong>真正的 AI Agent 神器</strong>
+      <ul>
+        <li><strong>真实本机登录态</strong> — 彻底告别无头登录墙，Cookie 与登录凭据全程留在你自己的设备上。</li>
+        <li><strong>原生 Streamable HTTP MCP</strong> — 内置 Rust 守护进程（<code>http://127.0.0.1:9200/mcp</code>），开箱即用 15 项原生工具，6 大主流 AI 客户端一键连接。</li>
+        <li><strong>原生侧边栏彩色智能体分组</strong> — 每个 MCP 会话自动创建专属名称与颜色的侧边栏分组（如 <code>claude-code/research</code>、<code>cursor/qa-checkout</code>），自动消除 <code>beforeunload</code>/<code>alert</code> 阻塞，会话关闭后自动折叠。</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+### 人机协同的丝滑闭环
+
+1. **Agent 在本机自主执行** — 在你已登录的家中或办公室 Mac 上后台静默运行，所有页面自动归入独立彩色侧边栏分组，自动处理 `beforeunload` 弹窗，全程不抢焦点、不打断日常使用。
+2. **随时随地一键远程接管** — 当 Agent 遇到登录、2FA 二次验证、人机校验或关键审批时，直接从另一台 Mac、笔记本或手机一键切入（局域网直连 / 私有组网 / 加密中继 + 硬件编码推流 + 原生鼠标/键盘/中文输入法/滚动），几秒完成确认后无缝交回给 Agent 继续执行。
+3. **多设备标签聚合与实时审计** — 在垂直侧边栏统一查看并操控多台已登录设备的标签页，并通过内置控制台的审计记录实时掌握每次工具调用明细。
 
 ## 产品演示
 
@@ -107,12 +142,14 @@ spctl -a -vv /Applications/reBrowser.app
 
 | 特性 | 说明 |
 | --- | --- |
-| **真实本机登录态** | 智能体直接复用你本机已登录的浏览器会话，Cookie 与凭据全程留在本地设备，不经第三方云端中转。 |
+| **像本地一样远程操控** | 硬件加速低延迟远程接管，支持另一台电脑或手机原生鼠标/键盘/中文输入法/滚轮/剪贴板操控、后台唤醒，以及 **局域网直连 → 私有组网 → 加密中继** 三级自动路由。 |
+| **多设备标签聚合与远程人工接管** | 侧边栏统一聚合所有已登录设备的标签页；Agent 遇到登录、2FA 或审批时随时远程接手，处理完毕无缝交回 Agent。 |
+| **真实本机登录态** | 智能体直接复用你本机已登录的浏览器会话，无无头登录墙，Cookie 与凭据全程留在本地设备。 |
 | **原生 Rust MCP 守护进程** | 内置 `rebrowser-daemon`，仅监听本机 `http://127.0.0.1:9200/mcp`（Streamable HTTP），原生提供 15 项浏览器工具（`tabs`、`navigate`、`snapshot`、`act`、`read`、`grep`、`wait`、`evaluate`、`screenshot`、`pdf`、`upload`、`windows`、`tab_groups`、`name_session`、`run`）。 |
 | **原生侧边栏智能体标签分组** | 每个 MCP 会话打开的标签页自动归入带名称与颜色的 Chromium 原生侧边栏分组，并在会话关闭时自动折叠。 |
 | **无阻塞稳定自动化** | 默认后台创建标签页不抢焦点，自动处理 `alert` 与 `beforeunload` 弹窗，支持 `Target.closeTarget` 无阻塞关闭。 |
 | **内置双语控制台（Cockpit）** | 零外部依赖、离线可用的新标签页控制台，支持浅/深色主题、中英文切换、6 大客户端一键接入与实时审计检索。 |
-| **Remocode 账号与 Pro 同步** | 集成 [remocode.cc](https://remocode.cc) 账号与云同步体验，提供 Apple 签名与公证级分发保障。 |
+| **Remocode 账号与 Apple 公证分发** | 集成 [remocode.cc](https://remocode.cc) 账号与云同步，提供 Apple Developer ID 签名与完整公证保障。 |
 
 ## 快速开始 — 一键接入 AI 客户端
 
