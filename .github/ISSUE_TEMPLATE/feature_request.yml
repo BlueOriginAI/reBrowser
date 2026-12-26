@@ -1,0 +1,48 @@
+name: Feature Request / 功能建议
+description: Suggest an improvement, new MCP capability, or client integration / 提出新功能、MCP 工具或客户端集成建议
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have an idea that would make **reBrowser** better for your AI-agent workflows? Tell us about it below.
+        欢迎提出能让 **reBrowser** 在 AI 智能体工作流中更好用的想法。
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area / 所属模块
+      options:
+        - Native MCP Daemon & Tools (rebrowser-daemon)
+        - Cockpit New Tab Console (reBrowserCockpit)
+        - Native Sidebar & Agent Tab Groups
+        - Client Integration (Claude Code / Codex / Cursor / Antigravity / VS Code / Zed)
+        - macOS Packaging / Auto-Update / Platform Support
+        - Other / 其他
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Workflow & Problem / 使用场景与痛点
+      description: What workflow are you trying to automate or improve?
+      placeholder: When my agent runs multi-tab tasks...
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution / 期望方案
+      description: Describe the behavior, API, or UI you would like to see.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered (optional) / 备选方案或补充说明
+    validations:
+      required: false

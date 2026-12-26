@@ -1,0 +1,76 @@
+name: Bug Report / 问题反馈
+description: Report a bug or unexpected behavior in reBrowser / 报告 reBrowser 的缺陷或异常行为
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve **reBrowser**! Please avoid pasting personal cookies, passwords, or private account data.
+        感谢反馈！请勿在 Issue 中粘贴个人 Cookie、密码或私密账号信息。
+
+  - type: input
+    id: version
+    attributes:
+      label: reBrowser Version / 版本号
+      description: Check `reBrowser -> About reBrowser` or `curl -s http://127.0.0.1:9200/health`
+      placeholder: "1.0.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System / 操作系统
+      options:
+        - macOS 15 Sequoia (Apple Silicon / arm64)
+        - macOS 14 Sonoma (Apple Silicon / arm64)
+        - macOS 26 Tahoe (Apple Silicon / arm64)
+        - Other / 其他
+    validations:
+      required: true
+
+  - type: dropdown
+    id: client
+    attributes:
+      label: Connected MCP Client (if applicable) / 使用的 MCP 客户端
+      options:
+        - None (Browser UI only)
+        - Claude Code
+        - Codex
+        - Cursor
+        - Antigravity
+        - VS Code
+        - Zed
+        - Custom Streamable HTTP MCP Client
+    validations:
+      required: false
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened? / 问题描述
+      description: Describe the issue clearly along with expected behavior.
+      placeholder: Describe what you expected to happen and what actually happened...
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to Reproduce / 复现步骤
+      placeholder: |
+        1. Launch reBrowser
+        2. Connect MCP client / open tab
+        3. Run tool or click...
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics (optional) / 诊断信息（可选）
+      description: Output of `examples/scripts/health-check.sh` or sanitized error logs.
+      render: shell
+    validations:
+      required: false
