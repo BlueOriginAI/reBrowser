@@ -11,15 +11,15 @@
 <p><strong>Remote Control Like Local</strong> · <strong>The Ultimate AI Agent Browser</strong> · Your logins · Your tabs · Your machine</p>
 
 <p>
-  <a href="https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.4"><img src="https://img.shields.io/badge/release-v1.0.4-eb6637?style=flat-square" alt="Release v1.0.4" /></a>
+  <a href="https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.5"><img src="https://img.shields.io/badge/release-v1.0.5-eb6637?style=flat-square" alt="Release v1.0.5" /></a>
   <img src="https://img.shields.io/badge/Remote%20Control-LAN%20%7C%20Mesh%20%7C%20Relay-7c3aed?style=flat-square" alt="Remote Control Like Local" />
-  <img src="https://img.shields.io/badge/MCP-Streamable%20HTTP%20(15%20Tools)-2563eb?style=flat-square" alt="MCP Native" />
+  <img src="https://img.shields.io/badge/MCP-Streamable%20HTTP%20(21%20Tools)-2563eb?style=flat-square" alt="MCP Native" />
   <img src="https://img.shields.io/badge/macOS-Apple%20Silicon%20(arm64)-18181b?style=flat-square&logo=apple&logoColor=white" alt="macOS Apple Silicon" />
   <img src="https://img.shields.io/badge/Apple-Notarized%20%26%20Stapled-16a34a?style=flat-square" alt="Apple Notarized" />
 </p>
 
 <p>
-  <a href="https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.4/reBrowser-1.0.4-macos-arm64.dmg"><strong>Download v1.0.4 for macOS (arm64)</strong></a> ·
+  <a href="https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.5/reBrowser-1.0.5-macos-arm64.dmg"><strong>Download v1.0.5 for macOS (arm64)</strong></a> ·
   <a href="https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.0/reBrowser-v1.0.0-demo.mp4">Watch HD Demo Video (MP4)</a> ·
   <a href="docs/mcp-setup.md">MCP Setup Guide</a> ·
   <a href="CHANGELOG.md">Changelog</a>
@@ -32,7 +32,7 @@
 **reBrowser** by **Remocode / BlueOriginAI** combines two superpowers in one native desktop browser:
 
 1. **Remote Control Like Local** — Control your home or office browser from another computer or mobile device with near-native low latency, hardware-accelerated streaming, full native input (mouse, keyboard, IME, scroll, clipboard), automatic 4-tier Happy Eyeballs routing (**LAN → Tailscale → Cloudflare `http2` ↔ Self-Hosted Relay**), background wake, and **multi-device aggregated tabs** right inside the vertical sidebar.
-2. **The Ultimate AI Agent Browser** — Sign in once on your own machine and let **Claude Code**, **Codex**, **Cursor**, **Antigravity**, **VS Code**, **Zed**, or any MCP client automate directly inside your real authenticated sessions — locally or across your other signed-in Pro Macs — via native Streamable HTTP MCP (`http://127.0.0.1:9200/mcp`, **16 tools** including `devices` + universal `device` targeting), with automatic colored sidebar **Agent Tab Groups**, default-local sidebar device filtering, zero-stall `alert`/`beforeunload` handling, and **one-click Remote Human Takeover** whenever an agent needs a login, 2FA, or approval.
+2. **The Ultimate AI Agent Browser** — Sign in once on your own machine and let **Claude Code**, **Codex**, **Cursor**, **Antigravity**, **VS Code**, **Zed**, or any MCP client automate directly inside your real authenticated sessions — locally or across your other signed-in Pro Macs — via native Streamable HTTP MCP (`http://127.0.0.1:9200/mcp`, **21 tools** including `devices`, universal `device` targeting, and 5 automatic skill/helper precipitation tools), with zero-focus-steal background control, automatic colored sidebar **Agent Tab Groups**, default-local sidebar device filtering, zero-stall `alert`/`beforeunload` handling, and **one-click Remote Human Takeover** whenever an agent needs a login, 2FA, or approval.
 
 > **Repository notice**: This public repository is the official **release, documentation, and issue-tracking hub** for reBrowser. reBrowser is proprietary software (`All Rights Reserved`); see [LICENSE.PROPRIETARY](LICENSE.PROPRIETARY) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
@@ -54,7 +54,7 @@ Headless bots hit login walls, get stuck on 2FA, and fail silently while you're 
       <strong>Built for AI Agents</strong>
       <ul>
         <li><strong>Real authenticated sessions</strong> — Zero headless login walls; cookies and logins stay strictly on your own machine.</li>
-        <li><strong>Cross-device Streamable HTTP MCP</strong> — Embedded Rust daemon (<code>http://127.0.0.1:9200/mcp</code>) exposing 16 tools (<code>devices</code> + universal <code>device</code> parameter on all 15 browser tools over authenticated 4-tier transport) with 1-click setup for 6 leading AI clients.</li>
+        <li><strong>Cross-device Streamable HTTP MCP &amp; Auto-Skills</strong> — Embedded Rust daemon (<code>http://127.0.0.1:9200/mcp</code>) exposing 21 tools (<code>devices</code>, universal <code>device</code> remote targeting, and 4-layer automatic skill &amp; site-helper precipitation synced across 6 leading AI clients) with true zero-focus-steal background execution.</li>
         <li><strong>Colored Sidebar Agent Tab Groups</strong> — Every MCP session gets its own labeled, color-coded group (<code>claude-code/research</code>, <code>cursor/qa-checkout</code>), auto-handled <code>beforeunload</code>/<code>alert</code> dialogs, and automatic group collapse on close.</li>
       </ul>
     </td>
@@ -118,18 +118,18 @@ Every connected MCP agent automatically receives its own color-coded native side
 
 ## Download & Verify (macOS)
 
-Grab the latest Developer ID signed and Apple-notarized installer from [**Releases**](https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.4):
+Grab the latest Developer ID signed and Apple-notarized installer from [**Releases**](https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.5):
 
 | Platform | Installer | Size | SHA-256 |
 | --- | --- | --- | --- |
-| macOS Apple Silicon (`arm64`) | [`reBrowser-1.0.4-macos-arm64.dmg`](https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.4/reBrowser-1.0.4-macos-arm64.dmg) | 197 MB | `cf020f6ff29847dc9b4d0f6f7a77cd9520ae89ea9b2359d5b91ba1e8bea3f68c` |
+| macOS Apple Silicon (`arm64`) | [`reBrowser-1.0.5-macos-arm64.dmg`](https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.5/reBrowser-1.0.5-macos-arm64.dmg) | 197 MB | `c89b99da0844343700d864118ffe0917c0f70ee1d2b9bcbf271d14e17597ffd0` |
 
 ### Verify Checksum & Apple Notarization
 
 ```bash
 # 1. Verify DMG SHA-256 checksum
-curl -fsSLO https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.4/reBrowser-1.0.4-macos-arm64.dmg.sha256
-shasum -a 256 -c reBrowser-1.0.4-macos-arm64.dmg.sha256
+curl -fsSLO https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.5/reBrowser-1.0.5-macos-arm64.dmg.sha256
+shasum -a 256 -c reBrowser-1.0.5-macos-arm64.dmg.sha256
 
 # 2. After dragging reBrowser.app to /Applications, verify Gatekeeper & signature
 codesign --verify --deep --strict /Applications/reBrowser.app
@@ -145,9 +145,9 @@ Expected `spctl` output: `accepted` with `source=Notarized Developer ID`.
 | **Remote Control Like Local** | Hardware-accelerated low-latency remote takeover from another computer or mobile device with full native mouse, keyboard, IME, scroll, clipboard, background wake, and automatic 4-tier Happy Eyeballs routing (**LAN → Tailscale → Cloudflare `http2` ↔ Self-Hosted Relay**). |
 | **Multi-Device Tabs & Agent Hand-off** | View and control aggregated tabs across all your signed-in devices in the vertical sidebar; jump in remotely to complete logins, 2FA, or approvals and hand seamlessly back to your AI agent. |
 | **Real Authenticated Sessions** | Agents automate inside your signed-in local browser profile — no headless login walls, and cookies/credentials stay on your machine. |
-| **Cross-Device Rust MCP Daemon** | Embedded `rebrowser-daemon` serves Streamable HTTP MCP at `http://127.0.0.1:9200/mcp` with **16 native tools** (`devices` + 15 browser tools all supporting optional `device` cross-device targeting over authenticated 4-tier transport). |
+| **Cross-Device Rust MCP Daemon & Auto-Skills** | Embedded `rebrowser-daemon` serves Streamable HTTP MCP at `http://127.0.0.1:9200/mcp` with **21 native tools** (`devices`, universal `device` cross-device targeting, and 4-layer automatic skill precipitation, auto-distilled drafts, and reusable site helpers). |
 | **Colored Sidebar Agent Tab Groups** | Tabs created by each MCP session are automatically placed in a labeled, color-coded native Chromium vertical sidebar group and auto-collapsed when the session ends. |
-| **Non-Blocking Reliability** | Background tab creation by default, automatic `alert`/`beforeunload` dialog dismissal, and `Target.closeTarget`-first cleanup prevent agents from stalling. |
+| **Non-Blocking Zero-Focus-Steal Reliability** | Uses Chromium's patched `Browser.activateTab`/`Browser.createTab` and focus emulation so background automation never pulls reBrowser to the foreground, alongside automatic `alert`/`beforeunload` dismissal and `Target.closeTarget` cleanup. |
 | **Built-in Bilingual Cockpit** | Offline-safe New Tab console (`reBrowserCockpit`) featuring Light/Dark themes, English / 简体中文 toggle, live session monitor, 1-click MCP integration, and searchable audit logs. |
 | **Remocode Account & Verified Distribution** | Native Remocode Account & Pro Sync via [remocode.cc](https://remocode.cc), backed by Apple Developer ID signing and full Apple Notarization. |
 

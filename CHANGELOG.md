@@ -6,6 +6,35 @@ Official signed installers and checksums are published on the [GitHub Releases](
 
 ---
 
+## [1.0.5] — 2026-12-27
+
+Rebuilds the complete **4-Layer Automatic Skill Precipitation** system cleanly inside `rebrowser-daemon` + `reBrowserCockpit` (expanding native MCP to **21 tools**) and **eliminates macOS foreground focus stealing** during background agent tab/window automation.
+
+### Highlights
+
+- **4-Layer Automatic Skill Precipitation (`rebrowser-daemon` + `reBrowserCockpit`)**:
+  - **Layer 1 — MCP Proactive Skill Loop & Harness Sync**: MCP `initialize` now returns structured `instructions` nudging agents to save repeatable workflows and site helpers; added 5 native MCP tools (`save_skill`, `mark_skill_run`, `save_helper`, `list_helpers`, `read_helper` — **21 tools total**); ownership-safe skill syncing (`.rebrowser-managed.json`) across Claude Code, Codex, Cursor, Antigravity, and VS Code, plus automatic lossless migration of legacy `~/.browserclaw/{skills,helpers}` into `.remocode/`.
+  - **Layer 2 — Run Accounting, Privacy-Gated Contribution & Verified Catalog**: Projects marked runs into `skill-runs.jsonl` (clean rate, duration, tool count, estimated token savings), automatically redacts local paths/emails/secrets and contributes proven public skills (`>= 2` clean runs) to the control plane, and supports installing Verified / Pro catalog skills.
+  - **Layer 3 — Zero-Touch Session Auto-Distillation (Draft-First)**: Passively distills clean, multi-step, non-sensitive sessions on close or 120 s idle into deduplicated pending drafts (`skill-drafts/`) for one-click **Promote & Sync** in Cockpit without polluting agent skill folders.
+  - **Layer 4 — Site-Level Helper Reuse**: Per-host Markdown/JS helpers with `ageDays` freshness, `run()` helper execution/injection (`helpers["name"]`), and `helpersAvailable` discovery hints.
+  - **New Cockpit Skills View (`Skills / 技能沉淀`)**: Dedicated bilingual view with **My Skills**, **Auto-Distilled Drafts**, and **Verified Catalog & Site Helpers** sub-tabs.
+- **Zero-Focus-Steal Background Automation on macOS**:
+  - `tabs(action="activate")` and `tabs(action="new")` now prefer Chromium's patched `Browser.activateTab` and `Browser.createTab` (switching or opening tabs inside the tab strip without invoking `window()->Activate()`), `windows(action="create")` defaults to `background: true`, and `attach_target` enables `Emulation.setFocusEmulationEnabled` so background tabs handle clicks and inputs without pulling reBrowser to the foreground.
+- **Apple Code Signing & Notarization**: Inside-out Developer ID signing (`F2VPRQXFH4`), Apple Notarized & stapled `.app` (`e8d3328d-7f00-4922-b651-85216c77c4fb`) and `.dmg` (`abe3783c-6a59-47c9-b6b3-e025cd4d38e6`).
+
+### Release Artifacts (`v1.0.5`)
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `reBrowser-1.0.5-macos-arm64.dmg` (`207,008,355` bytes) |
+| SHA-256 | `c89b99da0844343700d864118ffe0917c0f70ee1d2b9bcbf271d14e17597ffd0` |
+| Architecture | macOS Apple Silicon (`arm64`) |
+| Chromium Base | `151.0.7922.137` |
+| Signing Identity | `Developer ID Application: Cailai Lin (F2VPRQXFH4)` |
+| Gatekeeper Verification | `spctl -a -vv /Applications/reBrowser.app` -> `accepted (Notarized Developer ID)` |
+
+---
+
 ## [1.0.4] — 2026-12-26
 
 Introduces **Cross-Device MCP Remote Control** (letting any AI Agent control tabs on your other signed-in Pro Macs over authenticated 4-tier transport) and sets the sidebar **Device Filter** to your local Mac by default so remote tabs stay neatly hidden until chosen.
