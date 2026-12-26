@@ -6,6 +6,31 @@ Official signed installers and checksums are published on the [GitHub Releases](
 
 ---
 
+## [1.0.1] — 2026-12-26
+
+Restores full **Multi-Device Aggregated Sidebar Tabs & Near-Native 3-Tier Remote Control** in the clean-room native Rust `rebrowser-daemon`, alongside the production cloud relay `Origin` fix.
+
+### Highlights
+
+- **Multi-Device Aggregated Sidebar Tabs**: Restored `/api/v1/remote-devices/*` REST & WebSocket APIs, live `BrowserAccountHub` presence sync, and debounced local tab inventory deltas so signed-in Pro devices appear directly in the vertical sidebar.
+- **3-Tier Near-Native Remote Control (`LAN` → `Private Mesh` → `Encrypted Relay`)**: Ephemeral Ed25519 X.509 v3 mTLS with SHA-256 fingerprint pinning, isolated CDP takeover sessions (`Target.closeTarget` bypassing `beforeunload`), and full mouse/keyboard/IME/wheel/clipboard/file-upload forwarding.
+- **Hardware Capture Frame Hub**: Mounted `/api/v1/remote-devices/native-capture/{tabId}` (16 MB max WebSocket frames) with 24-byte `MediaFrame` codec, P-frame backpressure dropping + IDR recovery, and automatic CDP screencast fallback.
+- **Cloud Relay Ticket Fix (`rebrowser-control`)**: Fixed `Origin: https://remocode.cc` upstream verification so `POST https://reroute.remocode.cc/v1/rebrowser/ticket` mints live Pro relay tickets into `.remocode/account-bridge.json`.
+- **Apple Code Signing & Notarization**: Inside-out Developer ID signing (`F2VPRQXFH4`), Apple Notarized & stapled `.app` (`3b8d4b3c-3574-4ab7-a16a-1c96a7f5d2db`) and `.dmg` (`be09b28b-5554-49d1-9b9f-fea27c0356ce`), with 187 permissive third-party notices bundled.
+
+### Release Artifacts (`v1.0.1`)
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `reBrowser-1.0.1-macos-arm64.dmg` (`206,553,572` bytes) |
+| SHA-256 | `b715c2ff932da4ade48cd1ae5053d9d65bb560d42bd6ce315714a3e922614fd3` |
+| Architecture | macOS Apple Silicon (`arm64`) |
+| Chromium Base | `151.0.7922.137` |
+| Signing Identity | `Developer ID Application: Cailai Lin (F2VPRQXFH4)` |
+| Gatekeeper Verification | `spctl -a -vv /Applications/reBrowser.app` -> `accepted (Notarized Developer ID)` |
+
+---
+
 ## [1.0.0] — 2026-12-26
 
 First clean-room native macOS Apple Silicon (`arm64`) release — Developer ID signed, Hardened Runtime enabled, and Apple Notarized & stapled.
