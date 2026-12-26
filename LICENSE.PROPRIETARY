@@ -1,0 +1,16 @@
+Copyright (c) 2026 Remocode / BlueOriginAI. All rights reserved.
+
+PROPRIETARY AND CONFIDENTIAL
+
+This repository and all original source code, documentation, build tooling,
+patches, and assets contained herein are proprietary intellectual property of
+Remocode / BlueOriginAI.
+
+Unauthorized copying, distribution, modification, public display, or commercial
+use of this software, via any medium, is strictly prohibited without prior
+written permission from Remocode / BlueOriginAI.
+
+Third-party open-source components (including BSD-3-Clause Chromium,
+BSD-3-Clause ungoogled-chromium patches, MIT Sparkle, and MIT/Apache-2.0 Rust
+and JavaScript libraries) remain governed by their respective licenses as
+documented in THIRD_PARTY_NOTICES.md.
