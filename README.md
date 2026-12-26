@@ -11,7 +11,7 @@
 <p><strong>Remote Control Like Local</strong> · <strong>The Ultimate AI Agent Browser</strong> · Your logins · Your tabs · Your machine</p>
 
 <p>
-  <a href="https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.2"><img src="https://img.shields.io/badge/release-v1.0.2-eb6637?style=flat-square" alt="Release v1.0.2" /></a>
+  <a href="https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.3"><img src="https://img.shields.io/badge/release-v1.0.3-eb6637?style=flat-square" alt="Release v1.0.3" /></a>
   <img src="https://img.shields.io/badge/Remote%20Control-LAN%20%7C%20Mesh%20%7C%20Relay-7c3aed?style=flat-square" alt="Remote Control Like Local" />
   <img src="https://img.shields.io/badge/MCP-Streamable%20HTTP%20(15%20Tools)-2563eb?style=flat-square" alt="MCP Native" />
   <img src="https://img.shields.io/badge/macOS-Apple%20Silicon%20(arm64)-18181b?style=flat-square&logo=apple&logoColor=white" alt="macOS Apple Silicon" />
@@ -19,7 +19,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.2/reBrowser-1.0.2-macos-arm64.dmg"><strong>Download v1.0.2 for macOS (arm64)</strong></a> ·
+  <a href="https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.3/reBrowser-1.0.3-macos-arm64.dmg"><strong>Download v1.0.3 for macOS (arm64)</strong></a> ·
   <a href="https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.0/reBrowser-v1.0.0-demo.mp4">Watch HD Demo Video (MP4)</a> ·
   <a href="docs/mcp-setup.md">MCP Setup Guide</a> ·
   <a href="CHANGELOG.md">Changelog</a>
@@ -118,18 +118,18 @@ Every connected MCP agent automatically receives its own color-coded native side
 
 ## Download & Verify (macOS)
 
-Grab the latest Developer ID signed and Apple-notarized installer from [**Releases**](https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.2):
+Grab the latest Developer ID signed and Apple-notarized installer from [**Releases**](https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.3):
 
 | Platform | Installer | Size | SHA-256 |
 | --- | --- | --- | --- |
-| macOS Apple Silicon (`arm64`) | [`reBrowser-1.0.2-macos-arm64.dmg`](https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.2/reBrowser-1.0.2-macos-arm64.dmg) | 197 MB | `4a1a0344f62063b3957f7d59ad2c19adfaecd7babf8b89583020ed25965bf590` |
+| macOS Apple Silicon (`arm64`) | [`reBrowser-1.0.3-macos-arm64.dmg`](https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.3/reBrowser-1.0.3-macos-arm64.dmg) | 197 MB | `f7697317eb956cf007f3fe5f6c7c8406c69999d3d16cc064542d7b340b5cc235` |
 
 ### Verify Checksum & Apple Notarization
 
 ```bash
 # 1. Verify DMG SHA-256 checksum
-curl -fsSLO https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.2/reBrowser-1.0.2-macos-arm64.dmg.sha256
-shasum -a 256 -c reBrowser-1.0.2-macos-arm64.dmg.sha256
+curl -fsSLO https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.3/reBrowser-1.0.3-macos-arm64.dmg.sha256
+shasum -a 256 -c reBrowser-1.0.3-macos-arm64.dmg.sha256
 
 # 2. After dragging reBrowser.app to /Applications, verify Gatekeeper & signature
 codesign --verify --deep --strict /Applications/reBrowser.app

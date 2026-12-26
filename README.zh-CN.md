@@ -11,7 +11,7 @@
 <p><strong>像本地一样远程操控</strong> · <strong>真正的 Agent 神器</strong> · 你的登录态 · 你的标签页 · 你的本机</p>
 
 <p>
-  <a href="https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.2"><img src="https://img.shields.io/badge/版本-v1.0.2-eb6637?style=flat-square" alt="版本 v1.0.2" /></a>
+  <a href="https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.3"><img src="https://img.shields.io/badge/版本-v1.0.3-eb6637?style=flat-square" alt="版本 v1.0.3" /></a>
   <img src="https://img.shields.io/badge/远程操控-局域网直连%20%7C%20私有组网%20%7C%20加密中继-7c3aed?style=flat-square" alt="像本地一样远程操控" />
   <img src="https://img.shields.io/badge/MCP-原生%20Streamable%20HTTP%20(15%20工具)-2563eb?style=flat-square" alt="原生 MCP" />
   <img src="https://img.shields.io/badge/macOS-Apple%20Silicon%20(arm64)-18181b?style=flat-square&logo=apple&logoColor=white" alt="macOS Apple Silicon" />
@@ -19,7 +19,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.2/reBrowser-1.0.2-macos-arm64.dmg"><strong>下载 macOS (arm64) v1.0.2</strong></a> ·
+  <a href="https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.3/reBrowser-1.0.3-macos-arm64.dmg"><strong>下载 macOS (arm64) v1.0.3</strong></a> ·
   <a href="https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.0/reBrowser-v1.0.0-demo.mp4">观看高清演示视频 (MP4)</a> ·
   <a href="docs/mcp-setup.md">MCP 接入指南</a> ·
   <a href="CHANGELOG.md">更新日志</a>
@@ -118,18 +118,18 @@
 
 ## 下载与校验（macOS）
 
-前往 [**Releases**](https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.2) 下载已完成 Apple Developer ID 签名与 Apple 公证（Notarized & Stapled）的官方安装包：
+前往 [**Releases**](https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.3) 下载已完成 Apple Developer ID 签名与 Apple 公证（Notarized & Stapled）的官方安装包：
 
 | 平台 | 安装包 | 体积 | SHA-256 校验值 |
 | --- | --- | --- | --- |
-| macOS Apple Silicon (`arm64`) | [`reBrowser-1.0.2-macos-arm64.dmg`](https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.2/reBrowser-1.0.2-macos-arm64.dmg) | 197 MB | `4a1a0344f62063b3957f7d59ad2c19adfaecd7babf8b89583020ed25965bf590` |
+| macOS Apple Silicon (`arm64`) | [`reBrowser-1.0.3-macos-arm64.dmg`](https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.3/reBrowser-1.0.3-macos-arm64.dmg) | 197 MB | `f7697317eb956cf007f3fe5f6c7c8406c69999d3d16cc064542d7b340b5cc235` |
 
 ### 校验安装包哈希与 Apple 公证状态
 
 ```bash
 # 1. 核验 DMG 的 SHA-256 哈希
-curl -fsSLO https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.2/reBrowser-1.0.2-macos-arm64.dmg.sha256
-shasum -a 256 -c reBrowser-1.0.2-macos-arm64.dmg.sha256
+curl -fsSLO https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.3/reBrowser-1.0.3-macos-arm64.dmg.sha256
+shasum -a 256 -c reBrowser-1.0.3-macos-arm64.dmg.sha256
 
 # 2. 将 reBrowser.app 拖入「应用程序」后，验证代码签名与 Gatekeeper 公证
 codesign --verify --deep --strict /Applications/reBrowser.app

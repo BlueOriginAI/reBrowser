@@ -6,6 +6,30 @@ Official signed installers and checksums are published on the [GitHub Releases](
 
 ---
 
+## [1.0.3] — 2026-12-26
+
+Eliminates remote tab stream screen jumping/flickering and fixes clicking a remote device's tab leaking `"Remote Tab"` into the local tab strip.
+
+### Highlights
+
+- **No More `"Remote Tab"` Leak in Local Tab Strip**: Hidden remote proxy tabs (`chrome://remote-tab/`) are now completely excluded from the local vertical tab strip (`UnpinnedTabContainerView` / `TabView`) with zero flash, and clicking a remote device tab immediately highlights the active row under that remote device in terracotta orange.
+- **Rock-Solid, Flicker-Free Remote Stream**: Removed the 1 Hz `Page.captureScreenshot` settle loop and `Emulation.setDeviceMetricsOverride` resize conflict from `rebrowser-daemon`, eliminating compositor oscillation while upgrading per-tier screencast JPEG quality (`LAN: 85`, `Tailscale: 80`, `Cloudflare: 72`, `Relay: 65`, `Connect: 70`) and allowing `chrome://rebrowser-native-capture` origin.
+- **Aspect-Ratio-Preserving Viewer & Accurate Pointer Mapping**: Replaced stretched canvas blits in `chrome://remote-tab` with `drawFrameContain(source, srcW, srcH)` (letterboxed `#111113` only on resize) and mapped pointer, wheel, and drag-drop coordinates accurately inside the drawn image rect.
+- **Apple Code Signing & Notarization**: Inside-out Developer ID signing (`F2VPRQXFH4`), Apple Notarized & stapled `.app` (`39aaa255-4a1d-42a5-97cc-52534376bb1f`) and `.dmg` (`fac9ca40-ef2d-49c3-8d4c-29d1f37e8606`).
+
+### Release Artifacts (`v1.0.3`)
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `reBrowser-1.0.3-macos-arm64.dmg` (`206,599,000` bytes) |
+| SHA-256 | `f7697317eb956cf007f3fe5f6c7c8406c69999d3d16cc064542d7b340b5cc235` |
+| Architecture | macOS Apple Silicon (`arm64`) |
+| Chromium Base | `151.0.7922.137` |
+| Signing Identity | `Developer ID Application: Cailai Lin (F2VPRQXFH4)` |
+| Gatekeeper Verification | `spctl -a -vv /Applications/reBrowser.app` -> `accepted (Notarized Developer ID)` |
+
+---
+
 ## [1.0.2] — 2026-12-26
 
 Upgrades **Multi-Device Remote Control** to full **4-Tier Remocode-Aligned Transport** (`LAN` → `Tailscale` → `Cloudflare http2` ↔ `Self-Hosted Relay`), adds a live **Remote Control & 4-Tier Link** card to `reBrowserCockpit`, and eliminates slow/hanging remote connections.
