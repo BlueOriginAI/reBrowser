@@ -6,6 +6,32 @@ Official signed installers and checksums are published on the [GitHub Releases](
 
 ---
 
+## [1.0.4] — 2026-12-26
+
+Introduces **Cross-Device MCP Remote Control** (letting any AI Agent control tabs on your other signed-in Pro Macs over authenticated 4-tier transport) and sets the sidebar **Device Filter** to your local Mac by default so remote tabs stay neatly hidden until chosen.
+
+### Highlights
+
+- **Cross-Device MCP Remote Control (`devices` + universal `device` parameter)**:
+  - Added the new `devices` MCP tool (bringing the native Streamable HTTP MCP server to **16 tools**) returning all online same-account Pro devices, link tiers (`lan` / `private` / `cloudflare` / `relay`), endpoints, and open tab summaries.
+  - Added an optional `device` parameter to all **15** browser automation MCP tools (`tabs`, `navigate`, `snapshot`, `act`, `read`, `grep`, `wait`, `evaluate`, `screenshot`, `pdf`, `upload`, `windows`, `tab_groups`, `name_session`, `run`) to seamlessly dispatch actions to a remote Mac over authenticated 4-tier transport (`LAN → Tailscale → Cloudflare http2 ↔ Self-Hosted Relay`).
+- **Default-Local Sidebar Device Filter (`deviceFilter: "local"`)**:
+  - The vertical sidebar now defaults to showing only your local Mac's tabs on startup (`deviceFilter: "local"`), keeping remote device tabs cleanly out of the way until you explicitly select a remote device or `"All Devices"` in the bottom switcher.
+- **Apple Code Signing & Notarization**: Inside-out Developer ID signing (`F2VPRQXFH4`), Apple Notarized & stapled `.app` (`8084e593-7f58-4d4c-9daf-c5a9ecf9a74c`) and `.dmg` (`1034af25-0965-44fc-8a87-04e73d911e01`).
+
+### Release Artifacts (`v1.0.4`)
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `reBrowser-1.0.4-macos-arm64.dmg` (`206,635,882` bytes) |
+| SHA-256 | `cf020f6ff29847dc9b4d0f6f7a77cd9520ae89ea9b2359d5b91ba1e8bea3f68c` |
+| Architecture | macOS Apple Silicon (`arm64`) |
+| Chromium Base | `151.0.7922.137` |
+| Signing Identity | `Developer ID Application: Cailai Lin (F2VPRQXFH4)` |
+| Gatekeeper Verification | `spctl -a -vv /Applications/reBrowser.app` -> `accepted (Notarized Developer ID)` |
+
+---
+
 ## [1.0.3] — 2026-12-26
 
 Eliminates remote tab stream screen jumping/flickering and fixes clicking a remote device's tab leaking `"Remote Tab"` into the local tab strip.
