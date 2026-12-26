@@ -6,6 +6,31 @@ Official signed installers and checksums are published on the [GitHub Releases](
 
 ---
 
+## [1.0.2] — 2026-12-26
+
+Upgrades **Multi-Device Remote Control** to full **4-Tier Remocode-Aligned Transport** (`LAN` → `Tailscale` → `Cloudflare http2` ↔ `Self-Hosted Relay`), adds a live **Remote Control & 4-Tier Link** card to `reBrowserCockpit`, and eliminates slow/hanging remote connections.
+
+### Highlights
+
+- **4-Tier Happy Eyeballs Racing (`LAN → Tailscale → Cloudflare http2 ↔ Self-Hosted Relay`)**: Staggers direct `LAN` → `Tailscale` dialing (`200 ms` stagger, `500 ms` direct head start) concurrently against `Cloudflare ↔ Self-Hosted Relay` Happy Eyeballs racing (`600 ms` delay) with 5-minute per-peer fallback cooldown memory and live RTT reporting.
+- **`remocode-connect 0.2.9` & `cloudflared 2026.10.4`**: Uses `attach-v2 <cloudflared|relay> http2` with SHA-256 verified auto-discovery/download, automatic self-hosted relay-only fallback, and persistent stdin/stdout pipe guards for stable long-lived tunnels.
+- **Zero-Config Pro Remote Access & Instant Error Feedback**: Enables same-account Pro remote tab viewing by default (`allowRemoteTabView: true`, toggleable anytime in Cockpit) and emits immediate terminal error codes (`remote_tab_view_disabled` / `pro_subscription_required`) instead of hanging on 403/401 peers.
+- **Cockpit Multi-Device Remote Control Panel**: New Overview card displaying Hub connection status, macOS toggle for **Allow Remote Control**, per-device OS & tab counts, color-coded 4-tier route badges (`LAN`, `Tailscale`, `Cloudflare`, `Relay`, `Connect`) + RTT ms, and one-click **Disconnect All** when remote viewers are active.
+- **Apple Code Signing & Notarization**: Inside-out Developer ID signing (`F2VPRQXFH4`), Apple Notarized & stapled `.app` (`31c194fd-0316-4e07-b6a7-14c17f375a27`) and `.dmg` (`26eac352-8829-4cab-a9f5-e79de602e180`).
+
+### Release Artifacts (`v1.0.2`)
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `reBrowser-1.0.2-macos-arm64.dmg` (`206,594,679` bytes) |
+| SHA-256 | `4a1a0344f62063b3957f7d59ad2c19adfaecd7babf8b89583020ed25965bf590` |
+| Architecture | macOS Apple Silicon (`arm64`) |
+| Chromium Base | `151.0.7922.137` |
+| Signing Identity | `Developer ID Application: Cailai Lin (F2VPRQXFH4)` |
+| Gatekeeper Verification | `spctl -a -vv /Applications/reBrowser.app` -> `accepted (Notarized Developer ID)` |
+
+---
+
 ## [1.0.1] — 2026-12-26
 
 Restores full **Multi-Device Aggregated Sidebar Tabs & Near-Native 3-Tier Remote Control** in the clean-room native Rust `rebrowser-daemon`, alongside the production cloud relay `Origin` fix.

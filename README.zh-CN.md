@@ -11,7 +11,7 @@
 <p><strong>像本地一样远程操控</strong> · <strong>真正的 Agent 神器</strong> · 你的登录态 · 你的标签页 · 你的本机</p>
 
 <p>
-  <a href="https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.1"><img src="https://img.shields.io/badge/版本-v1.0.1-eb6637?style=flat-square" alt="版本 v1.0.1" /></a>
+  <a href="https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.2"><img src="https://img.shields.io/badge/版本-v1.0.2-eb6637?style=flat-square" alt="版本 v1.0.2" /></a>
   <img src="https://img.shields.io/badge/远程操控-局域网直连%20%7C%20私有组网%20%7C%20加密中继-7c3aed?style=flat-square" alt="像本地一样远程操控" />
   <img src="https://img.shields.io/badge/MCP-原生%20Streamable%20HTTP%20(15%20工具)-2563eb?style=flat-square" alt="原生 MCP" />
   <img src="https://img.shields.io/badge/macOS-Apple%20Silicon%20(arm64)-18181b?style=flat-square&logo=apple&logoColor=white" alt="macOS Apple Silicon" />
@@ -19,7 +19,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.1/reBrowser-1.0.1-macos-arm64.dmg"><strong>下载 macOS (arm64) v1.0.1</strong></a> ·
+  <a href="https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.2/reBrowser-1.0.2-macos-arm64.dmg"><strong>下载 macOS (arm64) v1.0.2</strong></a> ·
   <a href="https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.0/reBrowser-v1.0.0-demo.mp4">观看高清演示视频 (MP4)</a> ·
   <a href="docs/mcp-setup.md">MCP 接入指南</a> ·
   <a href="CHANGELOG.md">更新日志</a>
@@ -31,7 +31,7 @@
 
 **reBrowser** 是由 **Remocode / BlueOriginAI** 打造的原生桌面浏览器，将两大杀手级能力融为一体：
 
-1. **像本地一样远程操控浏览器** — 侧边栏直接聚合多设备标签页，配合近原生低延迟远程接管（硬件加速推流、原生鼠标/键盘/中文输入法/滚轮/剪贴板、**局域网直连 → 私有组网 → 加密中继**三级自动路由、后台唤醒），无论身在何处，都能用另一台电脑或手机丝滑操控家中或办公室的浏览器。
+1. **像本地一样远程操控浏览器** — 侧边栏直接聚合多设备标签页，配合近原生低延迟远程接管（硬件加速推流、原生鼠标/键盘/中文输入法/滚轮/剪贴板、**局域网直连 → Tailscale → Cloudflare `http2` ↔ 自建中继**四层 Happy Eyeballs 智能竞速路由、后台唤醒），无论身在何处，都能用另一台电脑或手机丝滑操控家中或办公室的浏览器。
 2. **真正的 AI Agent 神器** — 直接复用本机真实登录态（告别无头浏览器登录墙），内置原生 Streamable HTTP MCP 守护进程（`http://127.0.0.1:9200/mcp`，15 项原生工具），一键接入 **Claude Code**、**Codex**、**Cursor**、**Antigravity**、**VS Code**、**Zed**，自带原生侧边栏彩色 **智能体标签分组（Agent Tab Groups）**、自动处理 `alert`/`beforeunload` 弹窗不阻塞，更可在 Agent 遇到登录、2FA 验证或人工审批时**随时一键远程接管**。
 
 > **仓库说明**：本公开仓库为 reBrowser 的官方**版本发布、文档与问题反馈中心**。reBrowser 为专有商业软件（保留所有权利），详情请参阅 [LICENSE.PROPRIETARY](LICENSE.PROPRIETARY) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
@@ -46,7 +46,7 @@
       <strong>像本地一样远程操控浏览器</strong>
       <ul>
         <li><strong>近原生低延迟远程接管</strong> — 硬件加速视频流，完整支持原生鼠标、键盘、系统/中文输入法（IME）、顺滑滚动与剪贴板同步。</li>
-        <li><strong>三级智能自动路由</strong> — 自动在 <strong>局域网直连 → 私有组网 → 加密中继</strong> 间择优连接，并支持后台唤醒，随时随地连回你的主机浏览器。</li>
+        <li><strong>四层 Happy Eyeballs 智能竞速路由</strong> — 自动在 <strong>局域网直连 → Tailscale → Cloudflare <code>http2</code> ↔ 自建中继</strong> 间并行竞速并记忆 5 分钟回退冷却，支持无 <code>cloudflared</code> 时的纯自建中继自动降级与后台唤醒。</li>
         <li><strong>多设备侧边栏标签聚合</strong> — 在左侧垂直侧边栏直接查看并操控名下所有已登录设备的标签页，跨设备操作如同一台本机。</li>
       </ul>
     </td>
@@ -118,18 +118,18 @@
 
 ## 下载与校验（macOS）
 
-前往 [**Releases**](https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.1) 下载已完成 Apple Developer ID 签名与 Apple 公证（Notarized & Stapled）的官方安装包：
+前往 [**Releases**](https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.2) 下载已完成 Apple Developer ID 签名与 Apple 公证（Notarized & Stapled）的官方安装包：
 
 | 平台 | 安装包 | 体积 | SHA-256 校验值 |
 | --- | --- | --- | --- |
-| macOS Apple Silicon (`arm64`) | [`reBrowser-1.0.1-macos-arm64.dmg`](https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.1/reBrowser-1.0.1-macos-arm64.dmg) | 197 MB | `b715c2ff932da4ade48cd1ae5053d9d65bb560d42bd6ce315714a3e922614fd3` |
+| macOS Apple Silicon (`arm64`) | [`reBrowser-1.0.2-macos-arm64.dmg`](https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.2/reBrowser-1.0.2-macos-arm64.dmg) | 197 MB | `4a1a0344f62063b3957f7d59ad2c19adfaecd7babf8b89583020ed25965bf590` |
 
 ### 校验安装包哈希与 Apple 公证状态
 
 ```bash
 # 1. 核验 DMG 的 SHA-256 哈希
-curl -fsSLO https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.1/reBrowser-1.0.1-macos-arm64.dmg.sha256
-shasum -a 256 -c reBrowser-1.0.1-macos-arm64.dmg.sha256
+curl -fsSLO https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.2/reBrowser-1.0.2-macos-arm64.dmg.sha256
+shasum -a 256 -c reBrowser-1.0.2-macos-arm64.dmg.sha256
 
 # 2. 将 reBrowser.app 拖入「应用程序」后，验证代码签名与 Gatekeeper 公证
 codesign --verify --deep --strict /Applications/reBrowser.app
@@ -142,7 +142,7 @@ spctl -a -vv /Applications/reBrowser.app
 
 | 特性 | 说明 |
 | --- | --- |
-| **像本地一样远程操控** | 硬件加速低延迟远程接管，支持另一台电脑或手机原生鼠标/键盘/中文输入法/滚轮/剪贴板操控、后台唤醒，以及 **局域网直连 → 私有组网 → 加密中继** 三级自动路由。 |
+| **像本地一样远程操控** | 硬件加速低延迟远程接管，支持另一台电脑或手机原生鼠标/键盘/中文输入法/滚轮/剪贴板操控、后台唤醒，以及 **局域网直连 → Tailscale → Cloudflare `http2` ↔ 自建中继** 四层 Happy Eyeballs 智能路由与 Cockpit 实时链路监控。 |
 | **多设备标签聚合与远程人工接管** | 侧边栏统一聚合所有已登录设备的标签页；Agent 遇到登录、2FA 或审批时随时远程接手，处理完毕无缝交回 Agent。 |
 | **真实本机登录态** | 智能体直接复用你本机已登录的浏览器会话，无无头登录墙，Cookie 与凭据全程留在本地设备。 |
 | **原生 Rust MCP 守护进程** | 内置 `rebrowser-daemon`，仅监听本机 `http://127.0.0.1:9200/mcp`（Streamable HTTP），原生提供 15 项浏览器工具（`tabs`、`navigate`、`snapshot`、`act`、`read`、`grep`、`wait`、`evaluate`、`screenshot`、`pdf`、`upload`、`windows`、`tab_groups`、`name_session`、`run`）。 |
