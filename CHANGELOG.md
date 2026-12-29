@@ -6,6 +6,33 @@ Official signed installers and checksums are published on the [GitHub Releases](
 
 ---
 
+## [1.0.7] — 2026-12-29
+
+Eliminates stale/dropped cross-device cloud & relay tunnels by adding **automatic tunnel re-attachment on Hub reconnect**, **proactive 15-minute lease auto-renewal**, and **route preservation across in-place WebSocket replacements**.
+
+### Highlights
+
+- **Automatic Cloud/Relay Re-Attachment on Hub Reconnect**:
+  - Tracked a monotonic `hub_connection_gen` in `RerouteService` and embedded it in `Host.identity` (`email:iid:hub_gen`) so any `BrowserAccountHub` WebSocket reconnect (network flicker, Worker deploy, DO restart, or macOS sleep/wake) immediately re-calls `/v1/shared/attach` and re-publishes fresh direct endpoints instead of leaving peers with dead/missing cloud routes.
+- **Proactive Cloud/Relay Lease Auto-Renewal**:
+  - Added a background lease renewal timer (`2/3` of `expiresAt`, clamped to `60s–600s`) inside `run_connect_tunnel_host` to renew the 15-minute `remocode-connect` cloud & self-hosted relay lease in place without dropping active tunnels (restarting the connector cleanly only when the grant rotates or renewal fails).
+- **In-Place WebSocket Replacement Route Preservation**:
+  - Updated `BrowserAccountHub.attachDevice` to preserve existing active cloud/relay routes during in-place WebSocket replacement for the same `installationId` while continuing to purge routes on true disconnect.
+- **Apple Code Signing & Notarization**: Inside-out Developer ID signing (`F2VPRQXFH4`), Apple Notarized & stapled `.app` (`9b658359-1682-4378-86c7-9358232f1f9e`) and `.dmg` (`5c9155c5-7e2e-4755-9972-88ac8a3e9e59`).
+
+### Release Artifacts (`v1.0.7`)
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `reBrowser-1.0.7-macos-arm64.dmg` (`207,029,526` bytes) |
+| SHA-256 | `382892b690b1802fd0b709bbe38560215e5a7beadc415d139bbd751cf07ec68d` |
+| Architecture | macOS Apple Silicon (`arm64`) |
+| Chromium Base | `151.0.7922.137` |
+| Signing Identity | `Developer ID Application: Cailai Lin (F2VPRQXFH4)` |
+| Gatekeeper Verification | `spctl -a -vv /Applications/reBrowser.app` -> `accepted (Notarized Developer ID)` |
+
+---
+
 ## [1.0.6] — 2026-12-29
 
 Adds **Shadow DOM & Same-Origin `iframe` Deep Piercing** plus enhanced multi-statement/batch `run()` automation in `rebrowser-daemon`, migrates the control plane Hub to **WebSocket Hibernation**, fixes **relay-only route grants**, and guarantees **zero-zombie daemon & tunnel shutdown** on macOS.
