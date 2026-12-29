@@ -11,7 +11,7 @@
 <p><strong>像本地一样远程操控</strong> · <strong>真正的 Agent 神器</strong> · 你的登录态 · 你的标签页 · 你的本机</p>
 
 <p>
-  <a href="https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.7"><img src="https://img.shields.io/badge/版本-v1.0.7-eb6637?style=flat-square" alt="版本 v1.0.7" /></a>
+  <a href="https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.8"><img src="https://img.shields.io/badge/版本-v1.0.8-eb6637?style=flat-square" alt="版本 v1.0.8" /></a>
   <img src="https://img.shields.io/badge/远程操控-局域网直连%20%7C%20私有组网%20%7C%20加密中继-7c3aed?style=flat-square" alt="像本地一样远程操控" />
   <img src="https://img.shields.io/badge/MCP-原生%20Streamable%20HTTP%20(21%20工具)-2563eb?style=flat-square" alt="原生 MCP" />
   <img src="https://img.shields.io/badge/macOS-Apple%20Silicon%20(arm64)-18181b?style=flat-square&logo=apple&logoColor=white" alt="macOS Apple Silicon" />
@@ -19,7 +19,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.7/reBrowser-1.0.7-macos-arm64.dmg"><strong>下载 macOS (arm64) v1.0.7</strong></a> ·
+  <a href="https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.8/reBrowser-1.0.8-macos-arm64.dmg"><strong>下载 macOS (arm64) v1.0.8</strong></a> ·
   <a href="https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.0/reBrowser-v1.0.0-demo.mp4">观看高清演示视频 (MP4)</a> ·
   <a href="docs/mcp-setup.md">MCP 接入指南</a> ·
   <a href="CHANGELOG.md">更新日志</a>
@@ -118,18 +118,18 @@
 
 ## 下载与校验（macOS）
 
-前往 [**Releases**](https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.7) 下载已完成 Apple Developer ID 签名与 Apple 公证（Notarized & Stapled）的官方安装包：
+前往 [**Releases**](https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.8) 下载已完成 Apple Developer ID 签名与 Apple 公证（Notarized & Stapled）的官方安装包：
 
 | 平台 | 安装包 | 体积 | SHA-256 校验值 |
 | --- | --- | --- | --- |
-| macOS Apple Silicon (`arm64`) | [`reBrowser-1.0.7-macos-arm64.dmg`](https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.7/reBrowser-1.0.7-macos-arm64.dmg) | 197 MB | `382892b690b1802fd0b709bbe38560215e5a7beadc415d139bbd751cf07ec68d` |
+| macOS Apple Silicon (`arm64`) | [`reBrowser-1.0.8-macos-arm64.dmg`](https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.8/reBrowser-1.0.8-macos-arm64.dmg) | 198 MB | `9fbfb9ff11686e8cfe9a077c0e520f6e799892f30784cf66f9794da833b9bc2d` |
 
 ### 校验安装包哈希与 Apple 公证状态
 
 ```bash
 # 1. 核验 DMG 的 SHA-256 哈希
-curl -fsSLO https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.7/reBrowser-1.0.7-macos-arm64.dmg.sha256
-shasum -a 256 -c reBrowser-1.0.7-macos-arm64.dmg.sha256
+curl -fsSLO https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.8/reBrowser-1.0.8-macos-arm64.dmg.sha256
+shasum -a 256 -c reBrowser-1.0.8-macos-arm64.dmg.sha256
 
 # 2. 将 reBrowser.app 拖入「应用程序」后，验证代码签名与 Gatekeeper 公证
 codesign --verify --deep --strict /Applications/reBrowser.app
@@ -142,6 +142,7 @@ spctl -a -vv /Applications/reBrowser.app
 
 | 特性 | 说明 |
 | --- | --- |
+| **Arc 风格原生毛玻璃与悬浮 Command Bar** | 采用 macOS 原生 `NSVisualEffectView` 透壁纸毛玻璃外框 + 全高 12px 圆角不透明网页视口卡片、高级灰磨砂侧边栏标签与 Favorites 固定瓷砖网格、侧边栏顶部导航/URL 条、`⌘T`/`⌘L` 居中悬浮毛玻璃 Command Bar（支持直达已开标签页），以及 `⌘S` 一键收起与左边缘悬停抽屉。 |
 | **像本地一样远程操控** | 硬件加速低延迟远程接管，支持另一台电脑或手机原生鼠标/键盘/中文输入法/滚轮/剪贴板操控、后台唤醒，以及 **局域网直连 → Tailscale → Cloudflare `http2` ↔ 自建中继** 四层 Happy Eyeballs 智能路由与 Cockpit 实时链路监控。 |
 | **多设备标签聚合与远程人工接管** | 侧边栏统一聚合所有已登录设备的标签页；Agent 遇到登录、2FA 或审批时随时远程接手，处理完毕无缝交回 Agent。 |
 | **真实本机登录态** | 智能体直接复用你本机已登录的浏览器会话，无无头登录墙，Cookie 与凭据全程留在本地设备。 |

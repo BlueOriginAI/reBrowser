@@ -6,6 +6,42 @@ Official signed installers and checksums are published on the [GitHub Releases](
 
 ---
 
+## [1.0.8] — 2026-12-29
+
+Delivers a full **Arc-style macOS UI redesign** with native `NSVisualEffectView` behind-window vibrancy, a full-height floating rounded web viewport card, frosted neutral-gray vertical tabs & Favorites tile grid, sidebar navigation/URL controls, a centered floating glass Command Bar (`⌘T` / `⌘L`), and `⌘S` sidebar collapse with a left-edge hover drawer — while preserving 100% of Remocode Account, Multi-Device Remote Tabs, Agent Tab Groups, and zero-focus-steal MCP automation.
+
+### Highlights
+
+- **Arc-Style Vertical Sidebar & Frosted Neutral-Gray Tabs**:
+  - Replaced solid terracotta active tab fills with pure frosted neutral-gray (dark) and frosted white card (light) active surfaces featuring a curved 1px top specular highlight, soft rim elevation, crisp active text, muted inactive text, and graceful inactive-window attenuation.
+  - Close button (`×`) is now strictly hover/focus-only on both local and remote tabs for uncluttered titles with smooth `FADE_TAIL` fade-out, 34px row height, and 10px corner radius.
+  - Redesigned pinned tabs into a compact 2–4 column **Favorites tile grid** (44–56×42px, never stretching 1–2 pinned tabs full-width) with a subtle loading shimmer and 1px translucent hairline divider.
+  - Moved `+ New Tab` to an immediately adjacent Ghost row directly below the unpinned tab list and replaced the bottom bar with an Arc-style horizontal **Multi-Device Switcher** (Local + online remote peers with live status dots + device filter menu) alongside compact ghost utility controls (`Extensions`, `Downloads`, `Settings`, and live **Remocode Account Avatar**).
+  - Harmonized vertical **Agent Tab Groups** with an 8px leading colored dot, 12–15% tinted glass header pill, and softened vertical rail.
+- **macOS Native `NSVisualEffectView` Vibrancy & Floating Rounded Web Viewport Card**:
+  - Mounted hit-test-transparent `NSVisualEffectView` (`NSVisualEffectMaterialSidebar`, `BehindWindow`, `FollowsWindowActiveState`) across the outer frame and left sidebar so desktop wallpaper subtly shines through in both Dark and Light modes (eliminating Chromium's opaque cool-blue Light-mode frame wash).
+  - Framed the opaque web viewport (`ContentsContainerView`) inside an 8px outer vibrant frame with 12px GPU/Views rounded corner clipping, a 1px translucent hairline perimeter, and soft elevation shadow — collapsing cleanly to 0px inset, 0px radius, and opaque backdrop in both browser fullscreen and HTML5 video fullscreen.
+- **Horizontal Top Toolbar Removal, Sidebar URL Bar & Centered Floating Command Bar**:
+  - Removed the traditional horizontal top toolbar above the web viewport in normal vertical-tab windows while redirecting all bubble/popup anchors (Page Info, Permission Prompts, Extensions Menu/Popups, Downloads Bubble, Find Bar, and Remocode Profile Menu) to visible sidebar controls with zero crashes or drift.
+  - Embedded ghost top controls (`Collapse ⌘S`, `Back`, `Forward`, `Reload/Stop`, `More ⋯`) right of macOS traffic lights and a 32px rounded **Sidebar URL/Site Bar** below with leading site/security/remote-tab indicator, elided host/title, and hover-revealed one-click Copy URL button.
+  - Added a centered floating frosted-glass **Command Bar** (`⌘T` for new tab, `⌘L` / URL bar click to edit current URL) backed by Chromium's native Omnibox autocomplete engine with instant `Switch to tab` rows and preserved `chrome://remote-tab` proxy navigation; single `Esc` dismisses cleanly and restores focus.
+  - Bound `⌘S` to toggle sidebar collapse to `0px` (symmetric full-width rounded web card with auto-hidden traffic lights) and added a 6px left-edge hot zone that floats the sidebar out as a rounded frosted-glass drawer on hover.
+- **Apple Code Signing & Notarization**: Inside-out Developer ID signing (`F2VPRQXFH4`), Apple Notarized & stapled `.app` (`8fb87c4d-2762-431a-8451-327e593d47c9`) and `.dmg` (`01d995f5-bd92-4360-ab9f-b0213b92fa78`).
+
+### Release Artifacts (`v1.0.8`)
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `reBrowser-1.0.8-macos-arm64.dmg` (`207,105,820` bytes) |
+| SHA-256 | `9fbfb9ff11686e8cfe9a077c0e520f6e799892f30784cf66f9794da833b9bc2d` |
+| Architecture | macOS Apple Silicon (`arm64`) |
+| Chromium Base | `151.0.7922.137` (`8f5d36bc16f57115aeeff34baf4ad6aa964d509c`) |
+| Bundled Components | `rebrowser-daemon 1.0.0` · `rebrowser-cockpit 1.0.0` |
+| Signing Identity | `Developer ID Application: Cailai Lin (F2VPRQXFH4)` |
+| Gatekeeper Verification | `spctl -a -vv /Applications/reBrowser.app` -> `accepted (Notarized Developer ID)` |
+
+---
+
 ## [1.0.7] — 2026-12-29
 
 Eliminates stale/dropped cross-device cloud & relay tunnels by adding **automatic tunnel re-attachment on Hub reconnect**, **proactive 15-minute lease auto-renewal**, and **route preservation across in-place WebSocket replacements**.
