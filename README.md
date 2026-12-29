@@ -11,7 +11,7 @@
 <p><strong>Remote Control Like Local</strong> · <strong>The Ultimate AI Agent Browser</strong> · Your logins · Your tabs · Your machine</p>
 
 <p>
-  <a href="https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.5"><img src="https://img.shields.io/badge/release-v1.0.5-eb6637?style=flat-square" alt="Release v1.0.5" /></a>
+  <a href="https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.6"><img src="https://img.shields.io/badge/release-v1.0.6-eb6637?style=flat-square" alt="Release v1.0.6" /></a>
   <img src="https://img.shields.io/badge/Remote%20Control-LAN%20%7C%20Mesh%20%7C%20Relay-7c3aed?style=flat-square" alt="Remote Control Like Local" />
   <img src="https://img.shields.io/badge/MCP-Streamable%20HTTP%20(21%20Tools)-2563eb?style=flat-square" alt="MCP Native" />
   <img src="https://img.shields.io/badge/macOS-Apple%20Silicon%20(arm64)-18181b?style=flat-square&logo=apple&logoColor=white" alt="macOS Apple Silicon" />
@@ -19,7 +19,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.5/reBrowser-1.0.5-macos-arm64.dmg"><strong>Download v1.0.5 for macOS (arm64)</strong></a> ·
+  <a href="https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.6/reBrowser-1.0.6-macos-arm64.dmg"><strong>Download v1.0.6 for macOS (arm64)</strong></a> ·
   <a href="https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.0/reBrowser-v1.0.0-demo.mp4">Watch HD Demo Video (MP4)</a> ·
   <a href="docs/mcp-setup.md">MCP Setup Guide</a> ·
   <a href="CHANGELOG.md">Changelog</a>
@@ -118,18 +118,18 @@ Every connected MCP agent automatically receives its own color-coded native side
 
 ## Download & Verify (macOS)
 
-Grab the latest Developer ID signed and Apple-notarized installer from [**Releases**](https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.5):
+Grab the latest Developer ID signed and Apple-notarized installer from [**Releases**](https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.6):
 
 | Platform | Installer | Size | SHA-256 |
 | --- | --- | --- | --- |
-| macOS Apple Silicon (`arm64`) | [`reBrowser-1.0.5-macos-arm64.dmg`](https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.5/reBrowser-1.0.5-macos-arm64.dmg) | 197 MB | `c89b99da0844343700d864118ffe0917c0f70ee1d2b9bcbf271d14e17597ffd0` |
+| macOS Apple Silicon (`arm64`) | [`reBrowser-1.0.6-macos-arm64.dmg`](https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.6/reBrowser-1.0.6-macos-arm64.dmg) | 197 MB | `bbf56ab3cda40167c808316397cb846c2f587de61be6d44e5881aa45b103501e` |
 
 ### Verify Checksum & Apple Notarization
 
 ```bash
 # 1. Verify DMG SHA-256 checksum
-curl -fsSLO https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.5/reBrowser-1.0.5-macos-arm64.dmg.sha256
-shasum -a 256 -c reBrowser-1.0.5-macos-arm64.dmg.sha256
+curl -fsSLO https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.6/reBrowser-1.0.6-macos-arm64.dmg.sha256
+shasum -a 256 -c reBrowser-1.0.6-macos-arm64.dmg.sha256
 
 # 2. After dragging reBrowser.app to /Applications, verify Gatekeeper & signature
 codesign --verify --deep --strict /Applications/reBrowser.app
@@ -147,7 +147,7 @@ Expected `spctl` output: `accepted` with `source=Notarized Developer ID`.
 | **Real Authenticated Sessions** | Agents automate inside your signed-in local browser profile — no headless login walls, and cookies/credentials stay on your machine. |
 | **Cross-Device Rust MCP Daemon & Auto-Skills** | Embedded `rebrowser-daemon` serves Streamable HTTP MCP at `http://127.0.0.1:9200/mcp` with **21 native tools** (`devices`, universal `device` cross-device targeting, and 4-layer automatic skill precipitation, auto-distilled drafts, and reusable site helpers). |
 | **Colored Sidebar Agent Tab Groups** | Tabs created by each MCP session are automatically placed in a labeled, color-coded native Chromium vertical sidebar group and auto-collapsed when the session ends. |
-| **Non-Blocking Zero-Focus-Steal Reliability** | Uses Chromium's patched `Browser.activateTab`/`Browser.createTab` and focus emulation so background automation never pulls reBrowser to the foreground, alongside automatic `alert`/`beforeunload` dismissal and `Target.closeTarget` cleanup. |
+| **Non-Blocking Zero-Focus-Steal Reliability** | Uses Chromium's patched `Browser.activateTab`/`Browser.createTab` and focus emulation so background automation never pulls reBrowser to the foreground, with Shadow DOM / same-origin `iframe` piercing (`>>>`), automatic `alert`/`beforeunload` dismissal, and zero-zombie daemon/tunnel lifecycle management. |
 | **Built-in Bilingual Cockpit** | Offline-safe New Tab console (`reBrowserCockpit`) featuring Light/Dark themes, English / 简体中文 toggle, live session monitor, 1-click MCP integration, and searchable audit logs. |
 | **Remocode Account & Verified Distribution** | Native Remocode Account & Pro Sync via [remocode.cc](https://remocode.cc), backed by Apple Developer ID signing and full Apple Notarization. |
 

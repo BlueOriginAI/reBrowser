@@ -6,6 +6,35 @@ Official signed installers and checksums are published on the [GitHub Releases](
 
 ---
 
+## [1.0.6] — 2026-12-29
+
+Adds **Shadow DOM & Same-Origin `iframe` Deep Piercing** plus enhanced multi-statement/batch `run()` automation in `rebrowser-daemon`, migrates the control plane Hub to **WebSocket Hibernation**, fixes **relay-only route grants**, and guarantees **zero-zombie daemon & tunnel shutdown** on macOS.
+
+### Highlights
+
+- **Shadow DOM & Same-Origin `iframe` Deep Piercing + Enhanced `run()` Engine**:
+  - Added `dom_query` deep selector and text resolution piercing open `shadowRoot`s and same-origin `iframe`s via multi-hop `host >>> inner` combinators and bounded BFS fallback across `act`, `upload`, `wait`, and `content`.
+  - Upgraded `run()` to execute multi-statement JavaScript bodies cleanly (without invalid outer `return` wrapping) and automatically propagate top-level `pageId`, `targetId`, and `device` parameters to every batch step.
+- **Zero-Zombie Daemon & Connector Process-Group Cleanup**:
+  - Hardened `watchdog` to trigger shutdown immediately upon reparenting to PID 1 (immune to OS PID reuse), bounded `axum::serve` graceful drain to 2 s with a 6 s hard-exit failsafe, and updated `AttachV2Worker` to terminate its entire process group (`-pgid`: `attach-v2`, `broker-v2`, `run-v1`, `cloudflared`) so no ghost daemon can linger and compete for the same `installationId` on the Hub.
+- **Remote Route Reliability & Control Plane WebSocket Hibernation**:
+  - Migrated `BrowserAccountHub` to Cloudflare Durable Object WebSocket Hibernation (zero storage I/O on ping/unchanged `update_ticket`) and fixed `/v1/shared/session` to issue `fallbackUrl` grants for relay-only peers even when no Cloudflare primary `hostname` is registered.
+  - Preserved combined direct-dial and cloud/relay failure details in `connect_three_tier` instead of masking direct errors behind a generic route error.
+- **Apple Code Signing & Notarization**: Inside-out Developer ID signing (`F2VPRQXFH4`), Apple Notarized & stapled `.app` (`e62fce6a-dd33-4bff-a9b3-177d8240a844`) and `.dmg` (`7d69fb96-c4e6-431a-bab8-56fdf9fd750d`).
+
+### Release Artifacts (`v1.0.6`)
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `reBrowser-1.0.6-macos-arm64.dmg` (`207,028,990` bytes) |
+| SHA-256 | `bbf56ab3cda40167c808316397cb846c2f587de61be6d44e5881aa45b103501e` |
+| Architecture | macOS Apple Silicon (`arm64`) |
+| Chromium Base | `151.0.7922.137` |
+| Signing Identity | `Developer ID Application: Cailai Lin (F2VPRQXFH4)` |
+| Gatekeeper Verification | `spctl -a -vv /Applications/reBrowser.app` -> `accepted (Notarized Developer ID)` |
+
+---
+
 ## [1.0.5] — 2026-12-27
 
 Rebuilds the complete **4-Layer Automatic Skill Precipitation** system cleanly inside `rebrowser-daemon` + `reBrowserCockpit` (expanding native MCP to **21 tools**) and **eliminates macOS foreground focus stealing** during background agent tab/window automation.
