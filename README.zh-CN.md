@@ -11,7 +11,7 @@
 <p><strong>像本地一样远程操控</strong> · <strong>真正的 Agent 神器</strong> · 你的登录态 · 你的标签页 · 你的本机</p>
 
 <p>
-  <a href="https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.8"><img src="https://img.shields.io/badge/版本-v1.0.8-eb6637?style=flat-square" alt="版本 v1.0.8" /></a>
+  <a href="https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.9"><img src="https://img.shields.io/badge/版本-v1.0.9-eb6637?style=flat-square" alt="版本 v1.0.9" /></a>
   <img src="https://img.shields.io/badge/远程操控-局域网直连%20%7C%20私有组网%20%7C%20加密中继-7c3aed?style=flat-square" alt="像本地一样远程操控" />
   <img src="https://img.shields.io/badge/MCP-原生%20Streamable%20HTTP%20(21%20工具)-2563eb?style=flat-square" alt="原生 MCP" />
   <img src="https://img.shields.io/badge/macOS-Apple%20Silicon%20(arm64)-18181b?style=flat-square&logo=apple&logoColor=white" alt="macOS Apple Silicon" />
@@ -19,7 +19,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.8/reBrowser-1.0.8-macos-arm64.dmg"><strong>下载 macOS (arm64) v1.0.8</strong></a> ·
+  <a href="https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.9/reBrowser-1.0.9-macos-arm64.dmg"><strong>下载 macOS (arm64) v1.0.9</strong></a> ·
   <a href="https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.0/reBrowser-v1.0.0-demo.mp4">观看高清演示视频 (MP4)</a> ·
   <a href="docs/mcp-setup.md">MCP 接入指南</a> ·
   <a href="CHANGELOG.md">更新日志</a>
@@ -118,18 +118,18 @@
 
 ## 下载与校验（macOS）
 
-前往 [**Releases**](https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.8) 下载已完成 Apple Developer ID 签名与 Apple 公证（Notarized & Stapled）的官方安装包：
+前往 [**Releases**](https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.9) 下载已完成 Apple Developer ID 签名与 Apple 公证（Notarized & Stapled）的官方安装包：
 
 | 平台 | 安装包 | 体积 | SHA-256 校验值 |
 | --- | --- | --- | --- |
-| macOS Apple Silicon (`arm64`) | [`reBrowser-1.0.8-macos-arm64.dmg`](https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.8/reBrowser-1.0.8-macos-arm64.dmg) | 198 MB | `9fbfb9ff11686e8cfe9a077c0e520f6e799892f30784cf66f9794da833b9bc2d` |
+| macOS Apple Silicon (`arm64`) | [`reBrowser-1.0.9-macos-arm64.dmg`](https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.9/reBrowser-1.0.9-macos-arm64.dmg) | 198 MB | `4c7cc3352d291b4ab846b38a0ae462ff5067851c93a201fb5219fbf1ee774be6` |
 
 ### 校验安装包哈希与 Apple 公证状态
 
 ```bash
 # 1. 核验 DMG 的 SHA-256 哈希
-curl -fsSLO https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.8/reBrowser-1.0.8-macos-arm64.dmg.sha256
-shasum -a 256 -c reBrowser-1.0.8-macos-arm64.dmg.sha256
+curl -fsSLO https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.9/reBrowser-1.0.9-macos-arm64.dmg.sha256
+shasum -a 256 -c reBrowser-1.0.9-macos-arm64.dmg.sha256
 
 # 2. 将 reBrowser.app 拖入「应用程序」后，验证代码签名与 Gatekeeper 公证
 codesign --verify --deep --strict /Applications/reBrowser.app
@@ -142,14 +142,14 @@ spctl -a -vv /Applications/reBrowser.app
 
 | 特性 | 说明 |
 | --- | --- |
-| **Arc 风格原生毛玻璃与悬浮 Command Bar** | 采用 macOS 原生 `NSVisualEffectView` 透壁纸毛玻璃外框 + 全高 12px 圆角不透明网页视口卡片、高级灰磨砂侧边栏标签与 Favorites 固定瓷砖网格、侧边栏顶部导航/URL 条、`⌘T`/`⌘L` 居中悬浮毛玻璃 Command Bar（支持直达已开标签页），以及 `⌘S` 一键收起与左边缘悬停抽屉。 |
+| **Arc 风格原生毛玻璃与悬浮 Command Bar** | 采用 macOS 原生 `NSVisualEffectView` 透壁纸毛玻璃外框 + 全高 12px 圆角不透明网页视口卡片、默认 `268px`（最小 `240px` 钳制）高级灰磨砂侧边栏与 Favorites 固定瓷砖网格、精简 5 图标底栏（统一笔记本设备切换按钮 + 扩展/下载/设置/Remocode 头像）、网页视口居中密码与页面弹窗、`⌘T`/`⌘L` 居中悬浮毛玻璃 Command Bar，以及 `⌘S` 一键收起与左边缘悬停抽屉。 |
 | **像本地一样远程操控** | 硬件加速低延迟远程接管，支持另一台电脑或手机原生鼠标/键盘/中文输入法/滚轮/剪贴板操控、后台唤醒，以及 **局域网直连 → Tailscale → Cloudflare `http2` ↔ 自建中继** 四层 Happy Eyeballs 智能路由与 Cockpit 实时链路监控。 |
 | **多设备标签聚合与远程人工接管** | 侧边栏统一聚合所有已登录设备的标签页；Agent 遇到登录、2FA 或审批时随时远程接手，处理完毕无缝交回 Agent。 |
 | **真实本机登录态** | 智能体直接复用你本机已登录的浏览器会话，无无头登录墙，Cookie 与凭据全程留在本地设备。 |
 | **跨设备原生 Rust MCP 与四层自动沉淀 Skill** | 内置 `rebrowser-daemon`，仅监听本机 `http://127.0.0.1:9200/mcp`（Streamable HTTP），原生提供 **21 项工具**（跨设备 `device` 参数 + MCP 主动沉淀、运行记账与脱敏贡献、会话级无感蒸馏草案、站点 Helper 复用与 Cockpit 技能管理台）。 |
 | **原生侧边栏智能体标签分组** | 每个 MCP 会话打开的标签页自动归入带名称与颜色的 Chromium 原生侧边栏分组，并在会话关闭时自动折叠。 |
 | **零抢焦点无阻塞自动化** | 通过补丁内置 `Browser.activateTab`/`Browser.createTab` 与虚拟焦点仿真，后台操作绝不抢占 macOS 前台；支持 Shadow DOM / 同源 `iframe` 深度穿透（`>>>`）、自动处理 `alert`/`beforeunload` 弹窗，以及零僵尸守护进程与隧道进程组生命周期管理。 |
-| **内置双语控制台（Cockpit）** | 零外部依赖、离线可用的新标签页控制台，支持浅/深色主题、中英文切换、6 大客户端一键接入与实时审计检索。 |
+| **内置双语控制台（Cockpit）** | 零外部依赖、离线可用的新标签页控制台，内置圆角网址/搜索地址栏（`/` 聚焦、`Esc` 失焦、支持 `chrome://` 与局域网 IP 直达）、浅/深色主题、中英文切换、6 大客户端一键接入与实时审计检索。 |
 | **Remocode 账号与 Apple 公证分发** | 集成 [remocode.cc](https://remocode.cc) 账号与云同步，提供 Apple Developer ID 签名与完整公证保障。 |
 
 ## 快速开始 — 一键接入 AI 客户端

@@ -6,6 +6,37 @@ Official signed installers and checksums are published on the [GitHub Releases](
 
 ---
 
+## [1.0.9] — 2026-12-30
+
+Refines the Arc-style macOS vertical sidebar ergonomics and New Tab experience with a **streamlined 5-icon bottom bar**, a **wider 268px default sidebar (`240px` min clamp)** ensuring zero button clipping, **viewport-centered Save Password & page-triggered bubbles**, and a **rounded URL/search address bar** built into `reBrowserCockpit`.
+
+### Highlights
+
+- **Simplified 5-Icon Sidebar Bottom Bar & Unified Machine Selector**:
+  - Replaced the multi-pill bottom device strip with a single clean bottom-left **laptop machine-selector button** (`26×26px`) featuring a subtle 5px online status dot that opens the multi-device filter menu, paired via a flexible spacer with unclipped ghost utility controls (`Extensions`, `Downloads`, `Settings`, and live **Remocode Account Avatar**).
+- **Wider Default Sidebar Width (`268px`) & `240px` Minimum Clamp**:
+  - Increased `kVerticalTabStripDefaultUncollapsedWidth` from `240px` to **`268px`** and raised `kUncollapsedMinWidth` from `126px` to **`240px`** (clamping restored preferences and sessions from earlier releases to `>= 240px`).
+  - Refined the macOS top-container leading offset to properly account for `region_horizontal_padding` (`12px`) after the traffic lights so every top-bar button (`[● ● ●] [Collapse] [←] [→] [↻] [⋮]`) and all 5 bottom-bar controls remain 100% visible without clipping at both default (`268px`) and minimum (`240px`) widths.
+- **Viewport-Centered Save Password & Page-Triggered Bubbles**:
+  - Redirected page-triggered toolbar-orphaned bubbles in macOS Arc hidden-toolbar mode (Save / Update / Manage Password, Passkeys, Autofill, Translate, Bookmark, etc.) to anchor cleanly to `contents_container()` with `TOP_CENTER` alignment near the top of the web viewport (`delta = +0.0pt`), dynamically re-centering on window move, resize, and sidebar collapse (`0px`) / expand (`268px`) — while keeping sidebar-owned controls (`Remocode Profile Menu`, `Extensions`, `Downloads`, `More ⋮`, and sidebar-clicked `Page Info`) anchored to their exact sidebar buttons.
+- **`reBrowserCockpit` New Tab Rounded Address / Search Bar**:
+  - Added an interactive rounded address & search bar to the New Tab Overview view with `/` quick-focus and `Esc` blur shortcuts, smart input resolution distinguishing full URLs, `chrome://` internal pages, `localhost`, private LAN IPv4s, bare `host:port`, and public domains from search queries (avoiding false positives on version numbers like `1.0.9`), and MV3 `chrome.tabs.update` navigation supporting internal browser URLs.
+- **Apple Code Signing & Notarization**: Inside-out Developer ID signing (`F2VPRQXFH4`), Apple Notarized & stapled `.app` (`36d0946f-16a8-4bf3-98af-d821ffad8963`) and `.dmg` (`fae58f9b-51db-4f11-bc3f-140fe9abe2d4`).
+
+### Release Artifacts (`v1.0.9`)
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `reBrowser-1.0.9-macos-arm64.dmg` (`207,097,272` bytes) |
+| SHA-256 | `4c7cc3352d291b4ab846b38a0ae462ff5067851c93a201fb5219fbf1ee774be6` |
+| Architecture | macOS Apple Silicon (`arm64`) |
+| Chromium Base | `151.0.7922.137` (`8f5d36bc16f57115aeeff34baf4ad6aa964d509c`) |
+| Bundled Components | `rebrowser-daemon 1.0.0` (54/54 tests) · `rebrowser-cockpit 1.0.0` (32/32 tests) |
+| Signing Identity | `Developer ID Application: Cailai Lin (F2VPRQXFH4)` |
+| Gatekeeper Verification | `spctl -a -vv /Applications/reBrowser.app` -> `accepted (Notarized Developer ID)` |
+
+---
+
 ## [1.0.8] — 2026-12-29
 
 Delivers a full **Arc-style macOS UI redesign** with native `NSVisualEffectView` behind-window vibrancy, a full-height floating rounded web viewport card, frosted neutral-gray vertical tabs & Favorites tile grid, sidebar navigation/URL controls, a centered floating glass Command Bar (`⌘T` / `⌘L`), and `⌘S` sidebar collapse with a left-edge hover drawer — while preserving 100% of Remocode Account, Multi-Device Remote Tabs, Agent Tab Groups, and zero-focus-steal MCP automation.
