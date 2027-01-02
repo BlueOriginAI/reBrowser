@@ -6,6 +6,39 @@ Official signed installers and checksums are published on the [GitHub Releases](
 
 ---
 
+## [1.0.13] — 2027-01-02
+
+A landmark **Full-Stack Memory Optimization & 100× Agent Acceleration** release — reducing idle/background memory footprint by **>90%** (and freeing **>11 GB** of swap on 16GB Apple Silicon Macs), cutting idle CPU from `~157%` to **`<1%`**, and upgrading `rebrowser-daemon` with a pure-Rust **`ProcedureIR` DAG engine**, lazy **`rquickjs` host JS bridge**, pooled HTTP/2 Level-0 `http_fetch`, event-driven `MutationObserver`/CDP waits, and pure-Rust **Hybrid QC** (dHash/pHash + 4×2 Contact Sheet).
+
+### Highlights
+
+- **Full-Stack Memory Optimization (Tiers 1–4 & Memory Phases 1–3)**:
+  - **Scoped CDP Lifecycle (`rebrowser-daemon`)**: Replaced permanent global `Emulation.setFocusEmulationEnabled(true)` and un-disabled `Accessibility`/`DOM` domains with refcounted RAII guards (`Drop`-safe), lazy `tabs(new)`, adaptive idle TTL (`60s` while MCP session active / `8s` idle, instant detach on `DELETE /mcp` & close), `audit.jsonl` reverse-chunk tail-read + 2 MiB atomic rotation, and bounded LRU `refs`/`sessions`.
+  - **Cockpit SSE & Demand-Gated Polling**: Added `GET /api/v1/events` SSE with `visibilityState` pause/resume, eliminating 3s 11-endpoint polling and pausing `tab_watcher` when no viewer/hub/SSE subscriber is connected.
+  - **Chromium Tiered Memory Management**: Added `RemocodeMemoryBudgetPolicy` (decoupled background freeze vs discard, adaptive `960 MiB` soft watermark under Swap pressure, lossless Pinned tab discard with `--disable-remocode-pinned-discard`), `Browser.discardTab` / `Browser.freezeTab` / stable `tabHandle` + `newTargetId`/`newTabId`, zero-loss **`TabDraftSnapshot`** (verified 100% `<textarea>`/`<input>` restore across discard), and C++ Agent `alert`/`beforeunload` auto-accept.
+  - **GPU & Process Footprint Diet**: Added Zero-Copy `IOSurfaceSetPurgeable` volatile tile lifecycle, `RecyclableCompositorMac` tile eviction, idle `OnGpuIdleTrim`, `WebUIOmniboxPopup` removal, idle `AudioService`/`VideoCaptureService` auto-exit (`count=0`), Level 1 paint-suppressed hidden Agent tabs (with 54ms pixel-perfect hot-upgrade screenshot and `#121` working background `act(click)`), and hidden Agent third-party extension `content_scripts` isolation.
+  - **Daemon Memory Diet**: Converged Tokio runtime (`worker_threads=2`, 512 KiB stacks, 4 threads steady), lean 16 KiB WebSocket buffers with idle `ReadBuffer` recycle + `malloc_zone_pressure_relief`, streaming `ReturnAsStream` PDF writes (`IO.read`/`IO.close`), and 30-min active-session idle downgrade — keeping `rebrowser-daemon` at **`6.00 MB` steady / `6.36 MB` peak** (`1.47 MB` live heap, `0 MB` `MALLOC_LARGE`).
+- **100× Agent Acceleration (Phases 0–2)**:
+  - **Push-Driven `TabRegistry` & Pipelined `act`**: Wired CDP target/navigation push events into O(1) in-memory `TabRegistry`, moved audit/trace writes off the critical path onto a bounded `mpsc` writer, single-eval coordinate lookup + pipelined mouse/key dispatch, and fixed `read_helper` camelCase/underscore lookup with in-memory `HelperStore` & `SkillRunLedger` caches.
+  - **Level-0 Universal `http_fetch` & `WarmTabPool`**: Added globally pooled HTTP/2 + gzip/brotli/deflate `reqwest::Client` with 15s domain-indexed `CachedCookieJar`, streaming binary `multipart/form-data` uploads, strict non-bypass `401`/`403`/`429`/CAPTCHA classification, `WarmTabPool` (`Browser.freezeTab` reuse), and scoped `Network.setBlockedURLs`.
+  - **Dual-Engine `ProcedureIR` + Lazy `rquickjs` Host Bridge**: Added pure-Rust DAG executor (`http_fetch`, `parallel` fault isolation, atomic `checkpoint` resume, `patch_procedure`, zero-retry on `needs_login`/`needs_captcha`) + lazy 16 MiB-capped `rquickjs` bridge reviving all 30 historical site helpers; added 3 MCP tools (`run_procedure`, `save_procedure`, `patch_procedure`, **24 total**) and REST `/api/v1/procedures` routes.
+  - **Event-Driven Waiting & Hybrid QC**: Replaced 150ms/100ms polling with single-eval `MutationObserver` (`selector`/`text`/`gone`) and scoped `Network.enable(0-byte)` event waits; added pure-Rust 64-bit dHash/pHash (`assert_image_match`), single-eval structured DOM/Store QC (`assert_dom`), and 4×2 Contact Sheet JPEG builder (`11 ms` in release); shipped Top-4 production `procedure.json` assets.
+- **Apple Code Signing & Notarization**: Inside-out Developer ID signing (`F2VPRQXFH4`), Apple Notarized & stapled `.app` (`b14d0b1a-991e-4271-bd67-557c1423580c`) and `.dmg` (`63795b57-0ffa-42b7-9d40-e5f5f7b38479`).
+
+### Release Artifacts (`v1.0.13`)
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `reBrowser-1.0.13-macos-arm64.dmg` (`208,870,419` bytes / 199 MB) |
+| SHA-256 | `8870cbcb943da5cfe91b3074fbb2dd07f2f518e202d364dbcfe6ea46c5005a2a` |
+| Architecture | macOS Apple Silicon (`arm64`) |
+| Chromium Base | `151.0.7922.137` (`2befc12bc381c488430e130d1e7ec7c493950f9b`) |
+| Bundled Components | `rebrowser-daemon 1.0.0` (107/107 tests, 24 MCP tools) · `rebrowser-cockpit 1.0.0` (39/39 tests) |
+| Signing Identity | `Developer ID Application: Cailai Lin (F2VPRQXFH4)` |
+| Gatekeeper Verification | `spctl -a -vv /Applications/reBrowser.app` -> `accepted (Notarized Developer ID)` |
+
+---
+
 ## [1.0.12] — 2027-01-02
 
 Replaces the collapsed vertical tab strip's `0px` auto-hide behavior with a persistent **56px favicon/logo icon rail** featuring a prominent **Expand Sidebar** button at the top, so collapsing the tab sidebar never hides navigation or loses tabs out of sight.
