@@ -11,7 +11,7 @@
 <p><strong>像本地一样远程操控</strong> · <strong>真正的 Agent 神器</strong> · 你的登录态 · 你的标签页 · 你的本机</p>
 
 <p>
-  <a href="https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.13"><img src="https://img.shields.io/badge/版本-v1.0.13-eb6637?style=flat-square" alt="版本 v1.0.13" /></a>
+  <a href="https://github.com/BlueOriginAI/reBrowser/releases/tag/v1.0.14"><img src="https://img.shields.io/badge/版本-v1.0.14-eb6637?style=flat-square" alt="版本 v1.0.14" /></a>
   <img src="https://img.shields.io/badge/远程操控-局域网直连%20%7C%20私有组网%20%7C%20加密中继-7c3aed?style=flat-square" alt="像本地一样远程操控" />
   <img src="https://img.shields.io/badge/MCP-原生%20Streamable%20HTTP%20(24%20工具)-2563eb?style=flat-square" alt="原生 MCP" />
   <img src="https://img.shields.io/badge/macOS-Apple%20Silicon%20(arm64)-18181b?style=flat-square&logo=apple&logoColor=white" alt="macOS Apple Silicon" />
@@ -19,7 +19,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.13/reBrowser-1.0.13-macos-arm64.dmg"><strong>下载 macOS (arm64) v1.0.13</strong></a> ·
+  <a href="https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.14/reBrowser-1.0.14-macos-arm64.dmg"><strong>下载 macOS (arm64) v1.0.14</strong></a> ·
   <a href="https://github.com/BlueOriginAI/reBrowser/releases/download/v1.0.0/reBrowser-v1.0.0-demo.mp4">观看高清演示视频 (MP4)</a> ·
   <a href="docs/mcp-setup.md">MCP 接入指南</a> ·
   <a href="CHANGELOG.md">更新日志</a>

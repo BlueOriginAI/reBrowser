@@ -6,6 +6,43 @@ Official signed installers and checksums are published on the [GitHub Releases](
 
 ---
 
+## [1.0.14] — 2027-01-02
+
+A critical **Stability & Multi-Agent Concurrency** release fixing both P0/P1 BadMessage Crashpad issues (`EFD_INVALID_EXTENSION_ID_FOR_PROCESS` and `NetworkContext.48` empty `UnguessableToken`) and introducing **Focus-Free Background Execution Leases (`Browser.setTabExecutionLease`)**, freeze/discard guardrails, and **Per-Session Default Target Isolation**.
+
+### Highlights
+
+- **P0 Fix — Extension Isolation `EFD_INVALID_EXTENSION_ID_FOR_PROCESS` (`RESULT_CODE_KILLED_BAD_MESSAGE`)**:
+  - Restored `ScriptInjectionTracker`'s strict upper-bound security ledger invariant (removed `ShouldBlockContentScriptForFrame` filtering from `CanExtensionScriptsAffectFrame()`) and removed 5 obsolete hook patches while keeping real third-party `content_scripts` blocking intact in `ExtensionActionRunner` / `ScriptInjection`.
+  - Unified `MarkAutomatedAgentTab` isolation sync across all live frames via `TabHelper::SyncAgentContentScriptIsolationForAllFrames()` (`MarkAutomatedAgentTab`, `RenderFrameCreated`/`SetTabId`, `ReadyToCommitNavigation`, `OnVisibilityChanged`).
+  - Added synchronous local-ancestor inheritance in `ExtensionFrameHelper` ctor (eliminates `about:blank` iframe `document_start` race), added `InjectionStatus::kDenied` cleanup in `ScriptInjectionManager::OnInjectionDenied()`, and fixed async `OnPermissionGranted` callback retention.
+  - Verified live with Immersive Translate (`bpoadfkcbjbfhfodiogcnhhhpibjhbnh`, `<all_urls>`, `all_frames=True`, `match_about_blank=True`, `document_start`): **0 new `extension_bad_message_reason: 20` dumps (`131 -> 131`)**.
+- **P1 Fix — `NetworkContext.48` Empty `UnguessableToken` (`VALIDATION_ERROR_DESERIALIZATION_FAILED`)**:
+  - Replaced empty `base::UnguessableToken()` with `base::UnguessableToken::Create()` in `RemoteDevicesBridge::ConnectEventsWebSocket` and `RemoteTabCaptureSender::ConnectIngestWebSocket`.
+  - Verified live: **0 new `network.mojom.NetworkContext.48` Crashpad dumps**.
+- **Focus-Free Multi-Agent Background Execution Leases & Freeze Guardrails**:
+  - Added Chromium `AgentExecutionLease` (`Browser.setTabExecutionLease`, `TabInfo.executionLeaseActive`, default `60s` TTL clamped `[1s, 300s]`, concurrent cap `6` with LRU eviction, `IncrementCapturerCount(stay_hidden=false, stay_awake=false, is_activity=false)`, 0ms `PurgeAllUnlockedFrames()` on release) and `RemocodeMemoryBudgetPolicy::ReleaseFreezeVoteForWebContents()` (wired into lease acquire + `Page.setWebLifecycleState("active")`).
+  - Exempted active leases, `IsBeingCaptured()`, and `DevToolsAgentHost::IsDebuggerAttached()` across `RemocodeMemoryBudgetPolicy`, `DiscardEligibilityPolicy`, `FreezingPolicy::UpdateFrozenState()` (fixing `kInfiniteTabsFreezing`), and `Freezer::MaybeFreezePageNode()`.
+  - Added scoped + sliding-window refcounted `ExecutionLeaseGuard` in `rebrowser-daemon` (default TTL `60s`, grace `15s`, warmup `20s`, `-32601` fallback to `Emulation.setFocusEmulationEnabled`, event bus `64 -> 512`, `activeExecutionLeases` in `GET /api/v1/status`, `executionLeaseActive` in `GET /api/v1/tabs`).
+- **Per-Session Default Target Isolation & Zero-Focus-Steal Wake**:
+  - Removed `Browser.activateTab` fallback from `wake_tab_if_needed()` and added per-session `last_target_id`/`owned_targets` tracking with multi-session-safe immediate lease release on `DELETE /mcp`.
+  - Live 4-Agent concurrency stress test passed: all 4 background Agent tabs ran `visibilityState === "visible"` (`raf=99..101`, `interval=36`, 0 cross-talk), foreground tab `blur=0` / `visChanges=[]`, `rebrowser-daemon` `8.13 MB` (`2.47 MB` live heap).
+- **Apple Code Signing & Notarization**: Inside-out Developer ID signing (`F2VPRQXFH4`), Apple Notarized & stapled `.app` (`9a1e128c-074e-4150-b342-51e68b468bb4`) and `.dmg` (`883279a7-d6b2-4411-b6e1-ec4b549add58`).
+
+### Release Artifacts (`v1.0.14`)
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `reBrowser-1.0.14-macos-arm64.dmg` (`208,914,725` bytes / 199 MB) |
+| SHA-256 | `e23923be6463916176a67ab30f76a3efd84540d53bc465bfcd7ff056b6f46f54` |
+| Architecture | macOS Apple Silicon (`arm64`) |
+| Chromium Base | `151.0.7922.137` (`8f5d36bc16f57115aeeff34baf4ad6aa964d509c`) |
+| Bundled Components | `rebrowser-daemon 1.0.0` (114/114 tests, 24 MCP tools) · `rebrowser-cockpit 1.0.0` (39/39 tests) |
+| Signing Identity | `Developer ID Application: Cailai Lin (F2VPRQXFH4)` |
+| Gatekeeper Verification | `spctl -a -vv /Applications/reBrowser.app` -> `accepted (Notarized Developer ID)` |
+
+---
+
 ## [1.0.13] — 2027-01-02
 
 A landmark **Full-Stack Memory Optimization & 100× Agent Acceleration** release — reducing idle/background memory footprint by **>90%** (and freeing **>11 GB** of swap on 16GB Apple Silicon Macs), cutting idle CPU from `~157%` to **`<1%`**, and upgrading `rebrowser-daemon` with a pure-Rust **`ProcedureIR` DAG engine**, lazy **`rquickjs` host JS bridge**, pooled HTTP/2 Level-0 `http_fetch`, event-driven `MutationObserver`/CDP waits, and pure-Rust **Hybrid QC** (dHash/pHash + 4×2 Contact Sheet).
