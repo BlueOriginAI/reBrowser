@@ -6,6 +6,38 @@ Official signed installers and checksums are published on the [GitHub Releases](
 
 ---
 
+## [1.0.11] — 2027-01-02
+
+Restores the **full native address bar & navigation toolbar to the top of the right web pane**, deduplicates **Extensions** and **Account** out of the vertical sidebar bottom bar, and adds a **one-click Global Mute toggle** directly inside the always-visible toolbar sound/media control button, popup, and context menu.
+
+*(Note: `1.0.10` was a local-only preview build containing the toolbar relocation & bottom-bar deduplication; `v1.0.11` is the first public release containing all changes since `v1.0.9`.)*
+
+### Highlights
+
+- **Global Default Mute Toggle (Toolbar, Popup & Context Menu)**:
+  - Added a native **Mute sites by default / 默认静音所有网站** toggle row (`SoundMuteRowView`) inside the Global Media Controls popup (`MediaDialogView`), matching Live Caption typography/layout with live volume/muted vector icons and enterprise policy awareness.
+  - Bound directly to `ContentSettingsType::SOUND` (`HostContentSettingsMap`), staying live-synced with `chrome://settings/content/sound` and immediately muting/unmuting open tabs via `SoundContentSettingObserver` (while preserving per-site exceptions).
+  - Kept the top-right `MediaToolbarButtonView` always visible with 3-state iconography (`kVolumeOffIcon` when globally muted, `kQueueMusicIcon` when `HasActiveItems()` is true, `kVolumeUpIcon` when idle & unmuted) so global mute is accessible even with zero active media or a collapsed sidebar.
+  - Added a checkable **Mute sites by default / 默认静音所有网站** item to the toolbar button's right-click context menu.
+- **Address Bar & Controls Restored to Top of Right Web Pane** *(also included from local `1.0.10`)*:
+  - Returned Back, Forward, Reload, full native Omnibox (with bookmark star), Extensions, Remocode Account Avatar, and More (`⋮`) menu to the top of the right floating web viewport card.
+  - Removed the duplicated Extensions and Account icons from the left vertical sidebar bottom bar so it cleanly keeps only the Device Switcher (left), Downloads, and Settings (right).
+- **Apple Code Signing & Notarization**: Inside-out Developer ID signing (`F2VPRQXFH4`), Apple Notarized & stapled `.app` (`edf11264-5fd1-47b0-a1e7-05fb8812527b`) and `.dmg` (`a7ef197d-3b93-46ed-903e-90ca9036c4d6`).
+
+### Release Artifacts (`v1.0.11`)
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `reBrowser-1.0.11-macos-arm64.dmg` (`207,070,044` bytes) |
+| SHA-256 | `43f2a7aa481b43daa6c8daa2f4a2ca5d346b1d75601a8baa2c0e0495a43ae405` |
+| Architecture | macOS Apple Silicon (`arm64`) |
+| Chromium Base | `151.0.7922.137` (`8f5d36bc16f57115aeeff34baf4ad6aa964d509c`) |
+| Bundled Components | `rebrowser-daemon 1.0.0` (54/54 tests) · `rebrowser-cockpit 1.0.0` (32/32 tests) |
+| Signing Identity | `Developer ID Application: Cailai Lin (F2VPRQXFH4)` |
+| Gatekeeper Verification | `spctl -a -vv /Applications/reBrowser.app` -> `accepted (Notarized Developer ID)` |
+
+---
+
 ## [1.0.9] — 2026-12-30
 
 Refines the Arc-style macOS vertical sidebar ergonomics and New Tab experience with a **streamlined 5-icon bottom bar**, a **wider 268px default sidebar (`240px` min clamp)** ensuring zero button clipping, **viewport-centered Save Password & page-triggered bubbles**, and a **rounded URL/search address bar** built into `reBrowserCockpit`.
