@@ -6,6 +6,32 @@ Official signed installers and checksums are published on the [GitHub Releases](
 
 ---
 
+## [1.0.12] — 2027-01-02
+
+Replaces the collapsed vertical tab strip's `0px` auto-hide behavior with a persistent **56px favicon/logo icon rail** featuring a prominent **Expand Sidebar** button at the top, so collapsing the tab sidebar never hides navigation or loses tabs out of sight.
+
+### Highlights
+
+- **Persistent 56px Collapsed Icon Rail & Expand Button**:
+  - Disabled Arc zero-width collapse (`IsArcZeroWidthCollapseEnabled()` / `ShouldUseArcZeroWidthCollapse()` now return `false`), restoring Chromium's native `kCollapsedWidth` (`56px`) icon rail directly below the macOS traffic lights when collapsed.
+  - Collapsed rail displays the **Expand Sidebar (`展开标签页`)** button prominently at the top, followed by Tab Groups / Search Tabs, a compact favicon/logo-only tab list with active pill highlight, compact `+` new tab button, and the bottom Device Switcher icon — while keeping the full top address bar & toolbar completely unobstructed.
+  - Disabled forced hover-to-expand when the upstream experiment flag is off so the collapsed rail stays predictable and steady.
+- **Apple Code Signing & Notarization**: Inside-out Developer ID signing (`F2VPRQXFH4`), Apple Notarized & stapled `.app` (`46575519-0d8b-4c02-89c4-af645a132f8b`) and `.dmg` (`1f048375-61cc-41db-9550-35dba0f66e28`).
+
+### Release Artifacts (`v1.0.12`)
+
+| Artifact | Value |
+| --- | --- |
+| Installer | `reBrowser-1.0.12-macos-arm64.dmg` (`207,029,528` bytes) |
+| SHA-256 | `aa11c402f2528a3ab73afb4ec01ea3f1abd6d55738b6c23b4d44131df39521d8` |
+| Architecture | macOS Apple Silicon (`arm64`) |
+| Chromium Base | `151.0.7922.137` (`8f5d36bc16f57115aeeff34baf4ad6aa964d509c`) |
+| Bundled Components | `rebrowser-daemon 1.0.0` (54/54 tests) · `rebrowser-cockpit 1.0.0` (32/32 tests) |
+| Signing Identity | `Developer ID Application: Cailai Lin (F2VPRQXFH4)` |
+| Gatekeeper Verification | `spctl -a -vv /Applications/reBrowser.app` -> `accepted (Notarized Developer ID)` |
+
+---
+
 ## [1.0.11] — 2027-01-02
 
 Restores the **full native address bar & navigation toolbar to the top of the right web pane**, deduplicates **Extensions** and **Account** out of the vertical sidebar bottom bar, and adds a **one-click Global Mute toggle** directly inside the always-visible toolbar sound/media control button, popup, and context menu.
